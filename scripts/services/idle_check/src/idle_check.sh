@@ -210,9 +210,19 @@ echo "📤 Wrote status to $STATUS_JSON"
 
 # === SHUTDOWN TRIGGER ===
 if (( IDLE_DURATION >= COOLDOWN_MINUTES )); then
-  echo "🕒 Idle for $IDLE_DURATION minutes. Triggering shutdown..."
-  if ! /usr/bin/sudo systemctl restart game-shutdown.service; then
-    echo "⚠️  Failed to start game-shutdown.service" >&2
+  # This check fires every minute and a shutdown can run longer than that (VRising
+  # waits 90s before it even starts saving). `systemctl restart` on a oneshot that
+  # is still running stops it first, so re-triggering here would kill shutdown.sh
+  # partway through the save commit or push and start it over. Leave a running
+  # shutdown alone; a failed one is no longer "activating", so it is retried.
+  shutdown_state=$(systemctl is-active game-shutdown.service 2>/dev/null || true)
+  if [[ "$shutdown_state" == "activating" ]]; then
+    echo "🕒 Idle for $IDLE_DURATION minutes. Shutdown already in progress; not re-triggering."
+  else
+    echo "🕒 Idle for $IDLE_DURATION minutes. Triggering shutdown..."
+    if ! /usr/bin/sudo systemctl restart game-shutdown.service; then
+      echo "⚠️  Failed to start game-shutdown.service" >&2
+    fi
   fi
 else
   echo "⏳ No shutdown triggered. Cooldown not yet reached ($IDLE_DURATION / $COOLDOWN_MINUTES min)"

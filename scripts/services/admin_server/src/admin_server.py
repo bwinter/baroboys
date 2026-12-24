@@ -49,6 +49,21 @@ def _nginx_log_sources():
     }
 
 
+def shutdown_in_progress():
+    """Whether game-shutdown.service is still running its save-and-push script.
+
+    `systemctl restart` on a oneshot that is mid-run stops it first, so a second
+    trigger would kill the script partway through the Git push and start it over.
+    """
+    result = subprocess.run(
+        ["systemctl", "is-active", "game-shutdown.service"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() == "activating"
+
+
 @app.route("/")
 def serve_admin():
     return send_from_directory(STATIC_DIR, "admin.html")
@@ -75,6 +90,12 @@ def trigger_shutdown():
                 "status": "[Dev Mode] Shutdown triggered",
                 "time": now,
                 "note": "This is mock data. No actual shutdown occurred."
+            }, 200
+
+        if shutdown_in_progress():
+            return {
+                "status": "Shutdown already in progress",
+                "time": now
             }, 200
 
         subprocess.Popen(["sudo", "systemctl", "restart", "game-shutdown.service"])
@@ -104,6 +125,13 @@ def restart_game():
                 "time": now,
                 "note": "This is mock data."
             }, 200
+
+        # Restarting the game now would bring it back up underneath a shutdown
+        # that is about to commit the save and power the VM off.
+        if shutdown_in_progress():
+            return {
+                "status": "Game restart refused: a shutdown is in progress"
+            }, 409
 
         subprocess.Popen(["sudo", "systemctl", "restart", "game-startup.service"])
         return {
