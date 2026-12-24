@@ -114,12 +114,11 @@ For reuse, define:
 
 Apply these **via JavaScript** to indicate real-time changes. They visually override any base border or shadow styles.
 
-| State         | Class                 | Description                               |
-|---------------|-----------------------|-------------------------------------------|
-| Refreshing    | `.card.refreshing`    | Glowing green border                      |
-| Shutting down | `.card.shutting-down` | Pulsing orange glow                       |
-| Disconnected  | `.card.disconnected`  | Static orange border for offline states   |
-| Glow effect   | `.glow-text`          | Highlight text momentarily during refresh |
+| State         | Class                       | Description                                                                 |
+|---------------|-----------------------------|-----------------------------------------------------------------------------|
+| Refreshing    | `.refreshing-icon`          | Spinning, fading icon on a card's refresh button while a refresh runs      |
+| Shutting down | `.card.shutting-down`       | Pulsing orange glow                                                         |
+| Disconnected  | `.card.disconnected-orange` | Static orange glow while the admin server does not answer; the heartbeat sets and clears it |
 
 These states override any default or `.border-*` classes. They exist purely for feedback and can be animated or timed.
 
@@ -131,7 +130,7 @@ These states override any default or `.border-*` classes. They exist purely for 
 |-----------------|--------------------------------------|
 | `md`+           | Use `.row .col-md-4` and `.col-md-8` |
 | `< md`          | Stack all content vertically         |
-| Terminal height | Fixed to `250px` for consistency     |
+| Terminal height | `.terminal-block` is `300px`; the log pane is `620px`, the raw status pane `220px` |
 
 ---
 
@@ -190,7 +189,7 @@ For the inline JavaScript, the lightweight syntax check is:
 node - <<'NODE'
 const fs = require('fs');
 const html = fs.readFileSync('scripts/services/admin_server/src/static/admin.html', 'utf8');
-new Function(html.match(/<script>([\\s\\S]*?)<\\/script>/)[1]);
+new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 console.log('admin JS syntax: OK');
 NODE
 ```
