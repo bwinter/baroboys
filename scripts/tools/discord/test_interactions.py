@@ -174,6 +174,49 @@ class DiscordInteractionTests(unittest.TestCase):
         })
         self.assertIn("More than one game server", message)
 
+    @patch("app.task_client")
+    def test_enqueue_builds_the_cloud_task(self, task_client):
+        import app as vm_control
+
+        client = task_client.return_value
+        client.queue_path.return_value = "projects/p/locations/l/queues/q"
+        vm_control.enqueue_discord_task("https://svc", "status", "id-1", "token-1", "app-1")
+        task = client.create_task.call_args.kwargs["task"]
+        self.assertEqual(task["name"], "projects/p/locations/l/queues/q/tasks/discord-id-1")
+        self.assertEqual(task["http_request"]["url"], "https://svc/discord/tasks")
+        self.assertEqual(task["http_request"]["oidc_token"]["audience"], "https://svc")
+        self.assertEqual(json.loads(task["http_request"]["body"])["command"], "status")
+
+    @patch("app.edit_original_response")
+    @patch("app.configured_states", return_value={"valheim": {"state": "NOT_DEPLOYED"}})
+    @patch("app.compute_client")
+    @patch("google.oauth2.id_token.verify_oauth2_token")
+    def test_worker_accepts_the_task_service_account(
+        self, verify, compute_client, states, edit_response
+    ):
+        verify.return_value = {
+            "email": "vm-control@test-project.iam.gserviceaccount.com",
+            "email_verified": True,
+        }
+        response = self.client.post("/discord/tasks", headers=BEARER, json={
+            "command": "status",
+            "interaction_token": "interaction-token",
+            "application_id": "test-application",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(verify.call_args.kwargs["audience"], "https://localhost")
+        self.assertIn("No game server is set up right now", edit_response.call_args.args[2])
+
+    @patch("google.oauth2.id_token.verify_oauth2_token")
+    def test_worker_rejects_another_identity(self, verify):
+        verify.return_value = {"email": "someone@example.com", "email_verified": True}
+        response = self.client.post("/discord/tasks", headers=BEARER, json={
+            "command": "status",
+            "interaction_token": "interaction-token",
+            "application_id": "test-application",
+        })
+        self.assertEqual(response.status_code, 401)
+
     def test_unknown_path_is_not_found(self):
         response = self.client.get("/no-such-route")
         self.assertEqual(response.status_code, 404)
