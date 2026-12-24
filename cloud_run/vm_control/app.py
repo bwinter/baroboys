@@ -212,13 +212,12 @@ def deployed_instances(compute):
 
 
 def discord_not_deployed_message():
-    # No VM at all is the normal resting state: it is destroyed between sessions
-    # to save money and the world is kept in Git. Say so, and who can bring it
-    # back, instead of sounding broken.
+    # No VM at all is the normal resting state (it is destroyed between sessions
+    # and the world is kept in Git), so this should read as an invitation, not
+    # as something broken. Wording per Brendan, 2026-12-23.
     return (
-        "⚪ No game server is set up right now. It is taken down between sessions "
-        "to save money, and the saved world is kept safe. "
-        f"Ask {ADMIN_CONTACT} to bring it back; that takes about ten minutes."
+        "⚪ No game server is set up right now. "
+        f"Let {ADMIN_CONTACT} know if you'd like to play: it's easy to bring back."
     )
 
 
