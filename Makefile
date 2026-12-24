@@ -56,8 +56,8 @@ lint-tools:
 .PHONY: \
 	terraform-bootstrap \
 	terraform-init \
-	terraform-plan \
-	terraform-refresh \
+	$(addprefix terraform-plan-, $(GAMES)) \
+	$(addprefix terraform-refresh-, $(GAMES)) \
 	$(addprefix terraform-apply-, $(GAMES)) \
 	$(addprefix terraform-destroy-, $(GAMES))
 
@@ -70,11 +70,26 @@ save-backup-bootstrap:
 terraform-init:
 	cd $(TF_DIR) && terraform init -backend-config=$(TF_BACKEND)
 
-terraform-plan: terraform-init
-	cd $(TF_DIR) && terraform plan -var-file=$(TF_SHARED)
+# Plan and refresh are per game: each game has its own workspace and its own
+# required vars (machine_name, game_image, game_tags), so neither can run without
+# naming one.
+define terraform_plan_recipe
+terraform-plan-$(1): terraform-init
+	$(call tf_in_workspace,$(1)) && \
+		terraform plan \
+		-var-file=$(TF_SHARED) \
+		-var-file=game/$(1).tfvars.json
+endef
+$(foreach game,$(GAMES),$(eval $(call terraform_plan_recipe,$(game))))
 
-terraform-refresh: terraform-init
-	cd $(TF_DIR) && terraform refresh -var-file=$(TF_SHARED)
+define terraform_refresh_recipe
+terraform-refresh-$(1): terraform-init
+	$(call tf_in_workspace,$(1)) && \
+		terraform refresh \
+		-var-file=$(TF_SHARED) \
+		-var-file=game/$(1).tfvars.json
+endef
+$(foreach game,$(GAMES),$(eval $(call terraform_refresh_recipe,$(game))))
 
 define terraform_apply_recipe
 terraform-apply-$(1):
@@ -321,6 +336,20 @@ $(foreach game,$(GAMES),$(eval $(call smoke_test_debug_recipe,$(game))))
 
 
 # =======================
+# ✅ Local Tests
+# =======================
+# Mocked unit tests: no GCP, Discord or VM is contacted. uv builds a throwaway
+# environment from the service's own requirements file.
+.PHONY: test
+
+test:
+	uv run --no-project --with-requirements cloud_run/vm_control/requirements.txt \
+		python $(TOOLS_DIR)/discord/test_interactions.py
+	uv run --no-project --with 'Flask>=3.0,<4' \
+		python $(TOOLS_DIR)/admin/test_admin_server.py
+
+
+# =======================
 # 🧹 Cleanup
 # =======================
 .PHONY: clean clean-git-pre clean-git-bfg clean-git-post clean-git
@@ -365,10 +394,10 @@ help:
 	@echo "🌍 Terraform:"
 	@echo "  make terraform-bootstrap             - Bootstrap Terraform state bucket"
 	@echo "  make terraform-init                  - Initialize Terraform"
-	@echo "  make terraform-plan                  - Show Terraform plan"
+	@echo "  make terraform-plan-<GAME>           - Show the Terraform plan for one game"
 	@echo "  make terraform-apply-<GAME>          - Apply VM and update DuckDNS"
 	@echo "  make terraform-destroy-<GAME>        - Destroy game VM"
-	@echo "  make terraform-refresh               - Refresh Terraform state"
+	@echo "  make terraform-refresh-<GAME>        - Refresh one game's Terraform state"
 	@echo ""
 
 	@echo "📦 Packer Builds:"
@@ -427,6 +456,7 @@ help:
 	@echo "🧪 Smoke Test:"
 	@echo "  make smoke-test-<GAME>               - Full deploy+verify+destroy smoke test"
 	@echo "  make smoke-test-debug-<GAME>         - Smoke test that leaves VM running (--skip-destroy)"
+	@echo "  make test                            - Local unit tests for the admin server and vm-control (mocked, no GCP)"
 	@echo ""
 
 	@echo "🧹 Cleanup:"

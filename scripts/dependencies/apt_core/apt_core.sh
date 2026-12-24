@@ -41,4 +41,5 @@ apt-get install -yq \
   ca-certificates \
   gnupg \
   sysstat \
+  jq \
   gzip

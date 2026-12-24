@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-set -euxo pipefail
+# No `set -x` here: it would print the password read below (hidden with
+# `read -s`) back to the terminal when it is passed to gcloud.
+set -euo pipefail
 
 # Sets the server password in GCP Secret Manager.
 # One secret (server-password) is used everywhere: game join, admin panel (via

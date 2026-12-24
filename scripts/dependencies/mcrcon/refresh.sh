@@ -5,7 +5,7 @@ set -euxo pipefail
 MCRCON_BIN="/usr/local/bin/mcrcon"
 
 # Only install if missing or outdated
-if ! command -v mcrcon >/dev/null || ! "$MCRCON_BIN" -v 2>&1 | grep -qi 'mcrcon'; then
+if ! command -v mcrcon >/dev/null || ! grep -qi 'mcrcon' <<< "$("$MCRCON_BIN" -v 2>&1)"; then
   echo "🔧 Installing mcrcon..."
 
   # Clean any prior partial install

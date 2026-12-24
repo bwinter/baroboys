@@ -77,7 +77,7 @@ cd "$GAME_DIR"
 if [[ -n "${SAVE_FILE_PATH:-}" && -d "$SAVE_FILE_PATH" ]]; then
   # Exclude leftover tool-generated gzip files from older deployments. Do not
   # delete them automatically: recovery may still need them inspected first.
-  if find "$SAVE_FILE_PATH" -type f -name '*.gz' -print -quit | grep -q .; then
+  if [[ -n "$(find "$SAVE_FILE_PATH" -type f -name '*.gz' -print -quit)" ]]; then
     echo "⚠️ Ignoring leftover .gz files under $SAVE_FILE_PATH"
   fi
   SAVE_STAGE_PATH="$SAVE_FILE_PATH"

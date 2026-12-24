@@ -1,4 +1,4 @@
-# === packer-VRising.pkr.hcl ===
+# === packer-Valheim.pkr.hcl ===
 
 packer {
   required_plugins {

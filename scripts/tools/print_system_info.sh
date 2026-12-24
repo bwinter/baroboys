@@ -28,7 +28,7 @@ bash --version | head -n 1
 
 # GNU vs BSD coreutils
 echo -e "\n🧪 Coreutils check:"
-if tail --version 2>/dev/null | grep -q 'GNU'; then
+if grep -q 'GNU' <<< "$(tail --version 2>/dev/null)"; then
   echo "  ✅ GNU coreutils detected"
 else
   echo "  ⚠️  Possibly BSD coreutils (macOS default?)"
