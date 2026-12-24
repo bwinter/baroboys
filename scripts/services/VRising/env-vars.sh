@@ -13,8 +13,10 @@ export SAVE_FILE_PATH="$GAME_DIR/Data/Saves/v4/$SAVE_NAME" # SETUP: OPTIONAL —
 # Keep the raw game save authoritative; bucket backup remains independently gated.
 export SAVE_BUCKET_BACKUP_ENABLED=0
 
+xtrace_off  # keep the password out of the `set -x` trace of whatever sources this
 RCON_PASSWORD="$(gcloud secrets versions access latest --secret=server-password)" # SETUP: same secret as game join password
 export RCON_PASSWORD
+xtrace_restore
 export RCON_PORT=25575
 export SHUTDOWN_DELAY_MINUTES=1
 

@@ -16,6 +16,10 @@ fi
 ADMIN_USERNAME="${ADMIN_USERNAME:-${SAVE_NAME:-${GAME_NAME:-admin}}}"
 
 echo "🔐 [nginx] Generating .htpasswd from server-password..."
+# Not traced: the password is on the htpasswd command lines, and this script's
+# trace goes to admin_server.log (served by the admin panel) and to the Packer
+# build output.
+xtrace_off
 PASSWORD="$(gcloud secrets versions access latest --secret=server-password --quiet)"
 htpasswd -cbB "/etc/nginx/.htpasswd" "$ADMIN_USERNAME" "$PASSWORD"
 # Keep a stable machine-facing username so local tooling does not need to know
@@ -23,6 +27,7 @@ htpasswd -cbB "/etc/nginx/.htpasswd" "$ADMIN_USERNAME" "$PASSWORD"
 if [[ "$ADMIN_USERNAME" != "admin" ]]; then
     htpasswd -bB "/etc/nginx/.htpasswd" "admin" "$PASSWORD"
 fi
+xtrace_restore
 chown root:www-data "/etc/nginx/.htpasswd"
 chmod 640 "/etc/nginx/.htpasswd"
 

@@ -7,8 +7,10 @@
 # the JSON tfvars and flows in via /etc/baroboys/manifest.json. This file is
 # game-agnostic; adding a new game does not require touching it.
 
+xtrace_off  # keep the password out of the trace in game_refresh.log
 GAME_PASSWORD="$(gcloud secrets versions access latest --secret=server-password)"
 export GAME_PASSWORD
+xtrace_restore
 
 # Game-listen ports for envsubst into config templates. Convention: the first
 # UDP port is the game port, the second is the query port. Games that bind a

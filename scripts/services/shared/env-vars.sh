@@ -4,6 +4,18 @@
 [[ -n "${_SHARED_ENV_LOADED:-}" ]] && return 0
 _SHARED_ENV_LOADED=1
 
+# Secrets and `set -x`: the lifecycle scripts trace every command into log files
+# the admin panel serves, and a trace prints expanded values. Put any line that
+# expands a secret (the fetch, a test on it, a command line carrying it) between
+# xtrace_off and xtrace_restore. Do not nest them.
+xtrace_off() {
+  case "$-" in *x*) _XTRACE_WAS_ON=1 ;; *) _XTRACE_WAS_ON=0 ;; esac
+  set +x
+}
+xtrace_restore() {
+  if [[ "${_XTRACE_WAS_ON:-0}" == "1" ]]; then set -x; fi
+}
+
 # Repo location — single source of truth for both base- and game-layer scripts.
 # Canonical single-clone lives in bwinter_sc81's home (mode 755 traversable by
 # all users including root). Root-context scripts read from here without
