@@ -70,7 +70,9 @@ from
 Discord servers or channels. It also passes `VM_ADMIN_URL`, the human-facing admin
 page URL linked in Discord responses. Override this configuration when using a
 different DuckDNS hostname or admin endpoint. The public key and admin URL are not
-secrets.
+secrets. `DISCORD_ADMIN_CONTACT` (same file) is who the bot tells players to ask when
+no game server exists, which is the normal state between sessions: a name, or a
+Discord mention such as `<@user-id>`.
 
 The Discord bot token is stored separately from the VM-control service:
 

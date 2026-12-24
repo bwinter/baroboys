@@ -125,6 +125,35 @@ class DiscordInteractionTests(unittest.TestCase):
         self.assertIn("Valheim", edit_response.call_args.args[2])
         self.assertIn("baroboys.duckdns.org:2456", edit_response.call_args.args[2])
 
+    def run_status_task(self, states):
+        """Run the /status worker against the given instance states; return its reply."""
+        with patch("app.edit_original_response") as edit_response, \
+                patch("app.verify_task_request", return_value=True), \
+                patch("app.compute_client"), \
+                patch("app.configured_states", return_value=states):
+            response = self.client.post("/discord/tasks", json={
+                "command": "status",
+                "interaction_token": "interaction-token",
+                "application_id": "test-application",
+            })
+        self.assertEqual(response.status_code, 200)
+        return edit_response.call_args.args[2]
+
+    def test_status_when_nothing_is_deployed(self):
+        message = self.run_status_task({
+            "valheim": {"state": "NOT_DEPLOYED"},
+            "vrising": {"state": "NOT_DEPLOYED"},
+        })
+        self.assertIn("No game server is set up right now", message)
+        self.assertIn("the server admin", message)
+
+    def test_status_when_two_are_deployed(self):
+        message = self.run_status_task({
+            "valheim": {"state": "TERMINATED"},
+            "vrising": {"state": "TERMINATED"},
+        })
+        self.assertIn("More than one game server", message)
+
     def test_unknown_path_is_not_found(self):
         response = self.client.get("/no-such-route")
         self.assertEqual(response.status_code, 404)

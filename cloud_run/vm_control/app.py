@@ -26,6 +26,9 @@ TASK_SERVICE_ACCOUNT = os.environ.get(
     "TASK_SERVICE_ACCOUNT", f"vm-control@{PROJECT}.iam.gserviceaccount.com"
 )
 DISCORD_APPLICATION_ID = os.environ.get("DISCORD_APPLICATION_ID")
+# Who players should ask when no game server exists: a name, or a Discord
+# mention such as <@1234>.
+ADMIN_CONTACT = os.environ.get("DISCORD_ADMIN_CONTACT") or "the server admin"
 # Google accounts allowed to call the manual /v1 routes, `;`-separated (the same
 # separator as DISCORD_ALLOWED_LOCATIONS: gcloud's --set-env-vars splits on
 # commas). Empty means nobody, so the routes fail closed.
@@ -189,15 +192,25 @@ def discord_location_allowed(payload):
     return (payload.get("guild_id"), payload.get("channel_id")) in allowed
 
 
-def discord_target(compute):
-    """Return the only deployed instance, or None when selection is ambiguous."""
+def deployed_instances(compute):
+    """Return (instance, status) for every configured VM that currently exists."""
     states = configured_states(compute, load_instances())
-    deployed = [
+    return [
         (instance, status)
         for instance, status in states.items()
         if status.get("state") != "NOT_DEPLOYED"
     ]
-    return deployed[0] if len(deployed) == 1 else (None, None)
+
+
+def discord_not_deployed_message():
+    # No VM at all is the normal resting state: it is destroyed between sessions
+    # to save money and the world is kept in Git. Say so, and who can bring it
+    # back, instead of sounding broken.
+    return (
+        "⚪ No game server is set up right now. It is taken down between sessions "
+        "to save money, and the saved world is kept safe. "
+        f"Ask {ADMIN_CONTACT} to bring it back; that takes about ten minutes."
+    )
 
 
 def discord_status_message(game, status):
@@ -413,14 +426,21 @@ def discord_task():
     if command not in {"status", "start"} or not interaction_token:
         return jsonify({"error": "invalid_task"}), 400
 
-    game, status = discord_target(compute_client())
-    if game is None:
-        message = "I need exactly one deployed game server before I can control it."
-    elif command == "status":
-        message = discord_status_message(game, status)
+    deployed = deployed_instances(compute_client())
+    if not deployed:
+        message = discord_not_deployed_message()
+    elif len(deployed) > 1:
+        message = (
+            "⚠️ More than one game server is set up, so I can't tell which one you mean. "
+            f"Ask {ADMIN_CONTACT} to take the extra one down."
+        )
     else:
-        body, status_code = start_instance_result(game)
-        message = deferred_start_message(game, status_code, body)
+        game, status = deployed[0]
+        if command == "status":
+            message = discord_status_message(game, status)
+        else:
+            body, status_code = start_instance_result(game)
+            message = deferred_start_message(game, status_code, body)
 
     edit_original_response(application_id, interaction_token, message)
     return jsonify({"status": "completed"})

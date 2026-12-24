@@ -11,3 +11,7 @@ DISCORD_ALLOWED_LOCATIONS="${DISCORD_ALLOWED_LOCATIONS:-691814072483840071:15524
 # Human-facing admin page linked from Discord responses. Keep this separate
 # from the Cloud Run URL: it points at the game VM through DuckDNS.
 VM_ADMIN_URL="${VM_ADMIN_URL:-http://baroboys.duckdns.org:8080/}"
+# Who players are told to ask when no game server exists, which is the normal
+# state between sessions: a name, or a Discord mention such as <@user-id>.
+# No commas: gcloud's --set-env-vars splits on them.
+DISCORD_ADMIN_CONTACT="${DISCORD_ADMIN_CONTACT:-the server admin}"
