@@ -15,12 +15,18 @@ if [[ -z "$PROJECT" ]]; then
   exit 1
 fi
 
+CALLER="$(gcloud config get-value account 2>/dev/null)"
+# Google accounts allowed to call the manual /v1 routes, which the app checks
+# itself (--allow-unauthenticated below is needed for Discord and makes Cloud
+# Run's own invoker check accept everyone). Defaults to the deploying account;
+# `;`-separate more accounts to add them.
+VM_CONTROL_OPERATOR_EMAILS="${VM_CONTROL_OPERATOR_EMAILS:-$CALLER}"
+
 gcloud run deploy "$SERVICE_NAME" --project="$PROJECT" --region="$REGION" \
   --source="$REPO_ROOT/cloud_run/vm_control" --service-account="$SA_EMAIL" \
-  --set-env-vars="GCP_PROJECT=$PROJECT,DISCORD_PUBLIC_KEY=$DISCORD_PUBLIC_KEY,DISCORD_ALLOWED_LOCATIONS=$DISCORD_ALLOWED_LOCATIONS,VM_ADMIN_URL=$VM_ADMIN_URL,DISCORD_APPLICATION_ID=$DISCORD_APPLICATION_ID,TASKS_LOCATION=$REGION,TASKS_QUEUE=vm-control,TASK_SERVICE_ACCOUNT=$SA_EMAIL" \
+  --set-env-vars="GCP_PROJECT=$PROJECT,DISCORD_PUBLIC_KEY=$DISCORD_PUBLIC_KEY,DISCORD_ALLOWED_LOCATIONS=$DISCORD_ALLOWED_LOCATIONS,VM_ADMIN_URL=$VM_ADMIN_URL,DISCORD_APPLICATION_ID=$DISCORD_APPLICATION_ID,TASKS_LOCATION=$REGION,TASKS_QUEUE=vm-control,TASK_SERVICE_ACCOUNT=$SA_EMAIL,VM_CONTROL_OPERATOR_EMAILS=$VM_CONTROL_OPERATOR_EMAILS" \
   --allow-unauthenticated --quiet
 
-CALLER="$(gcloud config get-value account 2>/dev/null)"
 if [[ "$CALLER" == *@* ]]; then
   if [[ "$CALLER" == *gserviceaccount.com ]]; then
     MEMBER="serviceAccount:$CALLER"

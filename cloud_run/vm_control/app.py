@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, jsonify, request
 from google.api_core.exceptions import AlreadyExists
+from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request
 from google.cloud import tasks_v2
 from google.oauth2 import id_token
@@ -14,6 +15,7 @@ from googleapiclient import discovery
 from googleapiclient.errors import HttpError
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
+from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
 PROJECT = os.environ.get("GCP_PROJECT")
@@ -24,6 +26,20 @@ TASK_SERVICE_ACCOUNT = os.environ.get(
     "TASK_SERVICE_ACCOUNT", f"vm-control@{PROJECT}.iam.gserviceaccount.com"
 )
 DISCORD_APPLICATION_ID = os.environ.get("DISCORD_APPLICATION_ID")
+# Google accounts allowed to call the manual /v1 routes, `;`-separated (the same
+# separator as DISCORD_ALLOWED_LOCATIONS: gcloud's --set-env-vars splits on
+# commas). Empty means nobody, so the routes fail closed.
+OPERATOR_EMAILS = {
+    email.strip().lower()
+    for email in os.environ.get("VM_CONTROL_OPERATOR_EMAILS", "").split(";")
+    if email.strip()
+}
+# `gcloud auth print-identity-token` for a user account issues tokens for the
+# gcloud CLI's own OAuth client. Pinning that audience rejects a Google ID token
+# the same account handed to some other website.
+OPERATOR_TOKEN_AUDIENCE = os.environ.get(
+    "VM_CONTROL_OPERATOR_AUDIENCE", "32555940559.apps.googleusercontent.com"
+)
 CONFIG_PATH = Path(__file__).with_name("instances.json")
 ACTIVE_STATES = {"PROVISIONING", "STAGING", "RUNNING", "STOPPING", "SUSPENDING"}
 DISPLAY_NAMES = {
@@ -114,6 +130,28 @@ def start_instance_result(instance_key):
         "state": "starting",
         "operation": operation.get("name"),
     }, 202
+
+
+def verify_operator_request():
+    """Check the Google identity token on a manual /v1 request.
+
+    The service accepts unauthenticated traffic so Discord can reach
+    /discord/interactions, which means Cloud Run's invoker check protects
+    nothing here: these routes have to authenticate their own callers.
+    """
+    authorization = request.headers.get("Authorization", "")
+    if not OPERATOR_EMAILS or not authorization.startswith("Bearer "):
+        return False
+    try:
+        claims = id_token.verify_oauth2_token(
+            authorization.removeprefix("Bearer ").strip(),
+            Request(),
+            audience=OPERATOR_TOKEN_AUDIENCE,
+        )
+    except (ValueError, GoogleAuthError):
+        return False
+    email = str(claims.get("email", "")).lower()
+    return claims.get("email_verified") is True and email in OPERATOR_EMAILS
 
 
 def verify_discord_request():
@@ -245,7 +283,7 @@ def verify_task_request():
             Request(),
             audience=service_base_url(),
         )
-    except ValueError:
+    except (ValueError, GoogleAuthError):
         return False
     return claims.get("email") == TASK_SERVICE_ACCOUNT and claims.get("email_verified") is True
 
@@ -310,12 +348,16 @@ def health():
 
 @app.get("/v1/instances")
 def instances_status():
+    if not verify_operator_request():
+        return jsonify({"error": "unauthorized"}), 401
     compute = compute_client()
     return jsonify({"instances": configured_states(compute, load_instances())})
 
 
 @app.post("/v1/instances/<instance>/start")
 def start_instance(instance):
+    if not verify_operator_request():
+        return jsonify({"error": "unauthorized"}), 401
     instance_key = instance.lower()
     body, status = start_instance_result(instance_key)
     return jsonify(body), status
@@ -391,5 +433,10 @@ def handle_compute_error(error):
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
+    # Flask sends its own 404/405 through this handler too. Answer those as
+    # themselves: the service is public, and every stray URL would otherwise
+    # log a traceback and come back as a 500.
+    if isinstance(error, HTTPException):
+        return jsonify({"error": error.name.lower().replace(" ", "_")}), error.code
     app.logger.exception("Unexpected VM control error")
     return jsonify({"error": "internal_error"}), 500

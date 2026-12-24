@@ -15,16 +15,27 @@ stopped instances.
 - Creates or updates the project-level `vmController` custom role.
 - Grants the service account permission to inspect and start instances.
 - Creates the `vm-control` Cloud Tasks queue with bounded retries.
-- Deploys the initial private Cloud Run revision.
+- Deploys the initial Cloud Run revision.
 
-The service is publicly reachable for Discord interactions. Every Discord request
-must pass
-Ed25519 signature validation and match the configured guild and control channel.
-`/status` and `/start` return Discord's deferred-response acknowledgement immediately;
-Cloud Tasks performs the slow Compute Engine call and edits the original Discord
-response. The worker endpoint only accepts a Cloud Tasks OIDC token from the
-`vm-control` service
-account. Manual invocations still use a Google identity token.
+The service is publicly reachable (`--allow-unauthenticated`) so Discord can call
+it. That makes Cloud Run's own invoker check accept everyone, so each route
+authenticates its callers itself:
+
+- `/discord/interactions`: every Discord request must pass Ed25519 signature
+  validation and match the configured guild and control channel. `/status` and
+  `/start` return Discord's deferred-response acknowledgement immediately; Cloud
+  Tasks performs the slow Compute Engine call and edits the original Discord
+  response.
+- `/discord/tasks`: only accepts a Cloud Tasks OIDC token from the `vm-control`
+  service account.
+- `/v1/...` (manual invocation, below): requires a Google identity token for an
+  account in `VM_CONTROL_OPERATOR_EMAILS`. The deploy script sets that to the
+  deploying account; export it with `;`-separated emails before deploying to
+  allow others. With the variable unset the routes reject everyone. The token's
+  audience must be the gcloud CLI's OAuth client, which is what
+  `gcloud auth print-identity-token` issues for a user account; set
+  `VM_CONTROL_OPERATOR_AUDIENCE` on the service to accept a different one (a
+  service account's audience-restricted token, for example).
 
 ## Manual invocation
 

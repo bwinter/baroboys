@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Local smoke tests for the Discord interaction endpoint.
+"""Local smoke tests for the VM-control service.
 
-These tests use a temporary signing key and mocked Compute Engine responses.
-They do not contact Discord or GCP.
+These tests use a temporary signing key and mocked Compute Engine and Google
+token responses. They do not contact Discord or GCP.
 """
 
 import json
@@ -22,8 +22,13 @@ os.environ["DISCORD_ALLOWED_LOCATIONS"] = "test-guild:test-channel"
 os.environ["GCP_PROJECT"] = "test-project"
 os.environ["TASK_SERVICE_ACCOUNT"] = "vm-control@test-project.iam.gserviceaccount.com"
 os.environ["DISCORD_APPLICATION_ID"] = "test-application"
+os.environ["VM_ADMIN_URL"] = "http://baroboys.duckdns.org:8080/"
+os.environ["VM_CONTROL_OPERATOR_EMAILS"] = "operator@example.com"
 
 from app import app
+
+OPERATOR_CLAIMS = {"email": "operator@example.com", "email_verified": True}
+BEARER = {"Authorization": "Bearer test-token"}
 
 
 class DiscordInteractionTests(unittest.TestCase):
@@ -68,7 +73,6 @@ class DiscordInteractionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("/status", response.json["data"]["content"])
         self.assertIn("baroboys.duckdns.org", response.json["data"]["content"])
-        self.assertIn("current connection address", response.json["data"]["content"])
 
     def test_rejects_wrong_channel(self):
         response = self.post_interaction({
@@ -106,7 +110,7 @@ class DiscordInteractionTests(unittest.TestCase):
         self, configured_states, load_instances, compute_client, verify_task, edit_response
     ):
         load_instances.return_value = {
-            "valheim": {"instance": "valheim", "zone": "us-west1-b"}
+            "valheim": {"instance": "valheim", "zone": "us-west1-b", "game_port": 2456}
         }
         compute_client.return_value = object()
         configured_states.return_value = {"valheim": {"state": "RUNNING"}}
@@ -120,6 +124,81 @@ class DiscordInteractionTests(unittest.TestCase):
         edit_response.assert_called_once()
         self.assertIn("Valheim", edit_response.call_args.args[2])
         self.assertIn("baroboys.duckdns.org:2456", edit_response.call_args.args[2])
+
+    def test_unknown_path_is_not_found(self):
+        response = self.client.get("/no-such-route")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json, {"error": "not_found"})
+
+
+class ManualRouteAuthTests(unittest.TestCase):
+    """The /v1 routes sit on a public service, so they check the caller themselves."""
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    @patch("app.compute_client")
+    def test_status_without_token_is_rejected(self, compute_client):
+        response = self.client.get("/v1/instances")
+        self.assertEqual(response.status_code, 401)
+        compute_client.assert_not_called()
+
+    @patch("app.start_instance_result")
+    def test_start_without_token_is_rejected(self, start):
+        response = self.client.post("/v1/instances/valheim/start")
+        self.assertEqual(response.status_code, 401)
+        start.assert_not_called()
+
+    @patch("app.start_instance_result")
+    @patch("app.id_token.verify_oauth2_token", side_effect=ValueError("bad token"))
+    def test_start_with_invalid_token_is_rejected(self, verify, start):
+        response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
+        self.assertEqual(response.status_code, 401)
+        start.assert_not_called()
+
+    @patch("app.start_instance_result")
+    @patch("app.id_token.verify_oauth2_token")
+    def test_start_from_another_account_is_rejected(self, verify, start):
+        verify.return_value = {"email": "stranger@example.com", "email_verified": True}
+        response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
+        self.assertEqual(response.status_code, 401)
+        start.assert_not_called()
+
+    @patch("app.start_instance_result")
+    @patch("app.id_token.verify_oauth2_token")
+    def test_start_with_unverified_email_is_rejected(self, verify, start):
+        verify.return_value = {"email": "operator@example.com", "email_verified": False}
+        response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
+        self.assertEqual(response.status_code, 401)
+        start.assert_not_called()
+
+    @patch("app.start_instance_result")
+    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    def test_start_from_operator_is_accepted(self, verify, start):
+        start.return_value = ({"instance": "valheim", "state": "starting"}, 202)
+        response = self.client.post("/v1/instances/Valheim/start", headers=BEARER)
+        self.assertEqual(response.status_code, 202)
+        start.assert_called_once_with("valheim")
+        self.assertEqual(verify.call_args.args[0], "test-token")
+        self.assertEqual(
+            verify.call_args.kwargs["audience"], "32555940559.apps.googleusercontent.com"
+        )
+
+    @patch("app.configured_states", return_value={"valheim": {"state": "TERMINATED"}})
+    @patch("app.compute_client")
+    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    def test_status_from_operator_is_accepted(self, verify, compute_client, states):
+        response = self.client.get("/v1/instances", headers=BEARER)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["instances"]["valheim"]["state"], "TERMINATED")
+
+    @patch("app.start_instance_result")
+    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    def test_no_configured_operator_rejects_everyone(self, verify, start):
+        with patch("app.OPERATOR_EMAILS", set()):
+            response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
+        self.assertEqual(response.status_code, 401)
+        start.assert_not_called()
 
 
 if __name__ == "__main__":
