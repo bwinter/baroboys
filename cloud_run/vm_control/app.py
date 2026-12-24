@@ -1,21 +1,23 @@
 import json
 import os
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
 from flask import Flask, jsonify, request
-from google.api_core.exceptions import AlreadyExists
-from google.auth.exceptions import GoogleAuthError
-from google.auth.transport.requests import Request
-from google.cloud import tasks_v2
-from google.oauth2 import id_token
-from googleapiclient import discovery
 from googleapiclient.errors import HttpError
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 from werkzeug.exceptions import HTTPException
+
+# The rest of Google's client libraries are imported inside the functions that
+# use them, on purpose. Discord allows 3 seconds for the first reply to a
+# command, and on a cold start those imports (gRPC, requests, the API clients)
+# took about that long by themselves. Answering needs only Flask and the
+# signature check. scripts/tools/discord/test_interactions.py fails if a heavy
+# import comes back to module level.
 
 app = Flask(__name__)
 PROJECT = os.environ.get("GCP_PROJECT")
@@ -59,6 +61,8 @@ def load_instances():
 
 
 def compute_client():
+    from googleapiclient import discovery
+
     return discovery.build("compute", "v1", cache_discovery=False)
 
 
@@ -146,6 +150,10 @@ def verify_operator_request():
     authorization = request.headers.get("Authorization", "")
     if not OPERATOR_EMAILS or not authorization.startswith("Bearer "):
         return False
+    from google.auth.exceptions import GoogleAuthError
+    from google.auth.transport.requests import Request
+    from google.oauth2 import id_token
+
     try:
         claims = id_token.verify_oauth2_token(
             authorization.removeprefix("Bearer ").strip(),
@@ -245,6 +253,8 @@ def discord_admin_link():
 
 
 def task_client():
+    from google.cloud import tasks_v2
+
     return tasks_v2.CloudTasksClient()
 
 
@@ -254,9 +264,43 @@ def service_base_url():
     return f"https://{request.host}"
 
 
-def enqueue_discord_task(command, interaction_id, interaction_token, application_id):
+def dispatch_discord_task(base_url, command, interaction_id, interaction_token, application_id):
+    """Queue the slow part of a Discord command without making Discord wait for it.
+
+    Queueing needs the Cloud Tasks client, and its import and first call are
+    what pushed a cold start past Discord's 3-second limit. It runs on a thread
+    so the deferred acknowledgement goes out first. The thread only keeps
+    running after the response because the service is deployed with
+    --no-cpu-throttling; without that flag Cloud Run takes the CPU away as soon
+    as the response is sent.
+    """
+    threading.Thread(
+        target=run_discord_dispatch,
+        args=(base_url, command, interaction_id, interaction_token, application_id),
+    ).start()
+
+
+def run_discord_dispatch(base_url, command, interaction_id, interaction_token, application_id):
+    try:
+        enqueue_discord_task(base_url, command, interaction_id, interaction_token, application_id)
+    except Exception:
+        app.logger.exception("Could not queue the Discord %s command", command)
+        # Discord is already showing "thinking...": replace it rather than leave it hanging.
+        try:
+            edit_original_response(
+                application_id,
+                interaction_token,
+                "⚠️ Something went wrong on my side. Please try again in a minute.",
+            )
+        except Exception:
+            app.logger.exception("Could not report the failed %s command to Discord", command)
+
+
+def enqueue_discord_task(base_url, command, interaction_id, interaction_token, application_id):
     """Queue the slow part of a Discord interaction exactly once."""
-    base_url = service_base_url()
+    from google.api_core.exceptions import AlreadyExists
+    from google.cloud import tasks_v2
+
     client = task_client()
     parent = client.queue_path(PROJECT, TASKS_LOCATION, TASKS_QUEUE)
     task_name = f"{parent}/tasks/discord-{interaction_id}"
@@ -291,6 +335,10 @@ def verify_task_request():
     authorization = request.headers.get("Authorization", "")
     if not authorization.startswith("Bearer "):
         return False
+    from google.auth.exceptions import GoogleAuthError
+    from google.auth.transport.requests import Request
+    from google.oauth2 import id_token
+
     try:
         claims = id_token.verify_oauth2_token(
             authorization.removeprefix("Bearer ").strip(),
@@ -404,14 +452,16 @@ def discord_interactions():
     if command not in {"status", "start"}:
         return jsonify(discord_response("I don't recognize that command.", ephemeral=True))
 
-    enqueue_discord_task(
+    # Discord requires an acknowledgement within 3 seconds, so it is returned
+    # before the work is even queued. Cloud Tasks then performs the Compute
+    # Engine work and edits this deferred response.
+    dispatch_discord_task(
+        service_base_url(),
         command,
         payload.get("id"),
         payload.get("token"),
         payload.get("application_id"),
     )
-    # Discord requires an acknowledgement within a few seconds. Cloud Tasks
-    # performs Compute Engine work and edits this deferred response afterward.
     return jsonify({"type": 5})
 
 

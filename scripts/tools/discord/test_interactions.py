@@ -7,6 +7,7 @@ token responses. They do not contact Discord or GCP.
 
 import json
 import os
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -84,7 +85,26 @@ class DiscordInteractionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["data"]["flags"], 64)
 
+    @patch("app.edit_original_response")
     @patch("app.enqueue_discord_task")
+    def test_dispatch_thread_queues_the_task(self, enqueue_task, edit_response):
+        import app as vm_control
+
+        vm_control.run_discord_dispatch("https://svc", "start", "id-1", "token-1", "app-1")
+        enqueue_task.assert_called_once_with("https://svc", "start", "id-1", "token-1", "app-1")
+        edit_response.assert_not_called()
+
+    @patch("app.edit_original_response")
+    @patch("app.enqueue_discord_task", side_effect=RuntimeError("queue unavailable"))
+    def test_dispatch_thread_tells_discord_when_queueing_fails(self, enqueue_task, edit_response):
+        import app as vm_control
+
+        vm_control.run_discord_dispatch("https://svc", "start", "id-1", "token-1", "app-1")
+        edit_response.assert_called_once()
+        self.assertEqual(edit_response.call_args.args[:2], ("app-1", "token-1"))
+        self.assertIn("try again", edit_response.call_args.args[2])
+
+    @patch("app.dispatch_discord_task")
     def test_status_is_deferred(self, enqueue_task):
         response = self.post_interaction({
             "type": 2,
@@ -98,7 +118,7 @@ class DiscordInteractionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {"type": 5})
         enqueue_task.assert_called_once_with(
-            "status", "interaction-id", "interaction-token", "test-application"
+            "https://localhost", "status", "interaction-id", "interaction-token", "test-application"
         )
 
     @patch("app.edit_original_response")
@@ -160,6 +180,23 @@ class DiscordInteractionTests(unittest.TestCase):
         self.assertEqual(response.json, {"error": "not_found"})
 
 
+class ColdStartImportTests(unittest.TestCase):
+    """Discord allows 3 seconds for the first reply to a command. A cold start
+    must not pay for imports that answering does not need."""
+
+    def test_importing_app_leaves_heavy_libraries_unloaded(self):
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import app; "
+            "heavy = ('grpc', 'requests', 'google.cloud.tasks_v2', 'google.api_core', "
+            "'googleapiclient.discovery', 'google.auth.transport.requests'); "
+            "print(','.join(name for name in heavy if name in sys.modules))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code, APP_DIR], capture_output=True, text=True, check=True
+        )
+        self.assertEqual(result.stdout.strip(), "")
+
+
 class ManualRouteAuthTests(unittest.TestCase):
     """The /v1 routes sit on a public service, so they check the caller themselves."""
 
@@ -179,14 +216,14 @@ class ManualRouteAuthTests(unittest.TestCase):
         start.assert_not_called()
 
     @patch("app.start_instance_result")
-    @patch("app.id_token.verify_oauth2_token", side_effect=ValueError("bad token"))
+    @patch("google.oauth2.id_token.verify_oauth2_token", side_effect=ValueError("bad token"))
     def test_start_with_invalid_token_is_rejected(self, verify, start):
         response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
         self.assertEqual(response.status_code, 401)
         start.assert_not_called()
 
     @patch("app.start_instance_result")
-    @patch("app.id_token.verify_oauth2_token")
+    @patch("google.oauth2.id_token.verify_oauth2_token")
     def test_start_from_another_account_is_rejected(self, verify, start):
         verify.return_value = {"email": "stranger@example.com", "email_verified": True}
         response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
@@ -194,7 +231,7 @@ class ManualRouteAuthTests(unittest.TestCase):
         start.assert_not_called()
 
     @patch("app.start_instance_result")
-    @patch("app.id_token.verify_oauth2_token")
+    @patch("google.oauth2.id_token.verify_oauth2_token")
     def test_start_with_unverified_email_is_rejected(self, verify, start):
         verify.return_value = {"email": "operator@example.com", "email_verified": False}
         response = self.client.post("/v1/instances/valheim/start", headers=BEARER)
@@ -202,7 +239,7 @@ class ManualRouteAuthTests(unittest.TestCase):
         start.assert_not_called()
 
     @patch("app.start_instance_result")
-    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    @patch("google.oauth2.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
     def test_start_from_operator_is_accepted(self, verify, start):
         start.return_value = ({"instance": "valheim", "state": "starting"}, 202)
         response = self.client.post("/v1/instances/Valheim/start", headers=BEARER)
@@ -215,14 +252,14 @@ class ManualRouteAuthTests(unittest.TestCase):
 
     @patch("app.configured_states", return_value={"valheim": {"state": "TERMINATED"}})
     @patch("app.compute_client")
-    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    @patch("google.oauth2.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
     def test_status_from_operator_is_accepted(self, verify, compute_client, states):
         response = self.client.get("/v1/instances", headers=BEARER)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["instances"]["valheim"]["state"], "TERMINATED")
 
     @patch("app.start_instance_result")
-    @patch("app.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
+    @patch("google.oauth2.id_token.verify_oauth2_token", return_value=dict(OPERATOR_CLAIMS))
     def test_no_configured_operator_rejects_everyone(self, verify, start):
         with patch("app.OPERATOR_EMAILS", set()):
             response = self.client.post("/v1/instances/valheim/start", headers=BEARER)

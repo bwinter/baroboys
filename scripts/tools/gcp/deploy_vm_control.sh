@@ -30,10 +30,15 @@ if [[ -n "${VM_CONTROL_OPERATOR_AUDIENCE:-}" ]]; then
   OPTIONAL_ENV+=",VM_CONTROL_OPERATOR_AUDIENCE=$VM_CONTROL_OPERATOR_AUDIENCE"
 fi
 
+# --no-cpu-throttling: the app answers Discord first and queues the work on a
+# thread afterwards (dispatch_discord_task in app.py), and that thread only runs
+# if the instance keeps its CPU once the response is sent. Billing becomes per
+# instance lifetime: an idle instance still shuts down within 15 minutes of its
+# last request, and 240,000 vCPU-seconds a month are free.
 gcloud run deploy "$SERVICE_NAME" --project="$PROJECT" --region="$REGION" \
   --source="$REPO_ROOT/cloud_run/vm_control" --service-account="$SA_EMAIL" \
   --set-env-vars="GCP_PROJECT=$PROJECT,DISCORD_PUBLIC_KEY=$DISCORD_PUBLIC_KEY,DISCORD_ALLOWED_LOCATIONS=$DISCORD_ALLOWED_LOCATIONS,VM_ADMIN_URL=$VM_ADMIN_URL,DISCORD_APPLICATION_ID=$DISCORD_APPLICATION_ID,TASKS_LOCATION=$REGION,TASKS_QUEUE=vm-control,TASK_SERVICE_ACCOUNT=$SA_EMAIL,VM_CONTROL_OPERATOR_EMAILS=$VM_CONTROL_OPERATOR_EMAILS,DISCORD_ADMIN_CONTACT=$DISCORD_ADMIN_CONTACT$OPTIONAL_ENV" \
-  --allow-unauthenticated --quiet
+  --allow-unauthenticated --no-cpu-throttling --quiet
 
 if [[ "$CALLER" == *@* ]]; then
   if [[ "$CALLER" == *gserviceaccount.com ]]; then

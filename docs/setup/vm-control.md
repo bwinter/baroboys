@@ -25,7 +25,14 @@ authenticates its callers itself:
   validation and match the configured guild and control channel. `/status` and
   `/start` return Discord's deferred-response acknowledgement immediately; Cloud
   Tasks performs the slow Compute Engine call and edits the original Discord
-  response.
+  response. Discord allows 3 seconds for that acknowledgement and a cold start
+  used to spend about that long importing Google's client libraries, so the
+  app imports them lazily and sends the acknowledgement before the task is
+  queued; the queueing runs on a thread. That thread needs CPU after the
+  response, which is why the service is deployed with `--no-cpu-throttling`.
+  An idle instance still shuts down within 15 minutes of its last request;
+  that idle time is billed, inside the free 240,000 vCPU-seconds a month
+  (<https://cloud.google.com/run/pricing>).
 - `/discord/tasks`: only accepts a Cloud Tasks OIDC token from the `vm-control`
   service account.
 - `/v1/...` (manual invocation, below): requires a Google identity token for an

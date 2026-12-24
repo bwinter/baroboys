@@ -109,6 +109,9 @@ operator allowlist themselves (`docs/setup/vm-control.md`). `make bootstrap` est
 
 Discord interactions that need Compute Engine API calls are acknowledged immediately,
 then dispatched through a Cloud Tasks queue to avoid Discord's short interaction deadline.
+The acknowledgement goes out before the task is queued: the queueing runs on a thread and the
+Google client libraries are imported lazily, so a cold start still answers within Discord's 3
+seconds. That thread needs CPU after the response, hence `--no-cpu-throttling` on the service.
 The worker authenticates with a Cloud Tasks OIDC token and edits Discord's original
 deferred response. The queue has bounded retries; failed tasks are visible in Cloud Tasks
 logs before Cloud Tasks removes them after the retry limit.
