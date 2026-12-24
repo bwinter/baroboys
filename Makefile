@@ -97,8 +97,11 @@ terraform-apply-$(1):
 endef
 $(foreach game,$(GAMES),$(eval $(call terraform_apply_recipe,$(game))))
 
+# Destroying the VM deletes its disk, and shutdown.sh powers off even when the
+# save push failed, so first check that the last session's save reached origin.
 define terraform_destroy_recipe
 terraform-destroy-$(1): terraform-init
+	PROJECT="$(PROJECT)" ZONE="$(ZONE)" ./$(TOOLS_DIR)/gcp/check_save_pushed.sh $(1)
 	$(call tf_in_workspace,$(1)) && \
 		terraform destroy \
 		-var-file=$(TF_SHARED) \

@@ -190,8 +190,14 @@ rather than killing it partway through the save push. A failed shutdown is retri
 4. Stage the raw save directory without creating archive artifacts inside it.
 5. `git commit -m "Auto-save before shutdown <timestamp>"`
 6. `git stash push` → `git pull --rebase` → `git push origin main` → `git stash pop`
-   (stash is intentional — clears working-tree taint so rebase succeeds; do not simplify)
+   (stash is intentional — clears working-tree taint so rebase succeeds; do not simplify).
+   A failed pull or push is retried once, then logged and given up on: staying up would only
+   bill, and the save is committed on the VM's disk either way.
 7. `sudo systemctl poweroff`
+
+Because step 6 can leave the save on the VM's disk only, `make terraform-destroy-<GAME>` first
+runs `scripts/tools/gcp/check_save_pushed.sh`. It refuses when the VM is running, or when origin
+has no auto-save commit for that game newer than the VM's last start (`SKIP_SAVE_CHECK=1` overrides).
 
 ---
 

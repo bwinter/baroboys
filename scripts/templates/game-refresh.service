@@ -15,7 +15,10 @@ ExecStopPost=/usr/bin/bash -c 'echo "🛑 game-refresh.service finished at $(dat
 
 SuccessExitStatus=0
 KillMode=control-group
-TimeoutStartSec=300
+# SteamCMD re-validates the whole install here and downloads any game update,
+# which can take minutes after a large patch. If this unit times out,
+# game-startup (Requires=) does not start at all, so leave it room.
+TimeoutStartSec=900
 
 StandardOutput=append:${GAME_REFRESH_LOG_FILE}
 StandardError=append:${GAME_REFRESH_LOG_FILE}

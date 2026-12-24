@@ -29,10 +29,19 @@ process_pids() {
 # === Graceful shutdown ===
 # RCON-capable games warn players and let the engine save before killing.
 # Others get a direct signal.
+# The RCON password is expanded both by this test and on the mcrcon command
+# line, so neither is traced (game_shutdown.log is served by the admin panel).
+xtrace_off
+use_rcon=false
 if [[ -n "${RCON_PORT:-}" && -n "${RCON_PASSWORD:-}" ]]; then
+  use_rcon=true
   mcrcon -H 127.0.0.1 -P "$RCON_PORT" -p "$RCON_PASSWORD" \
     "shutdown ${SHUTDOWN_DELAY_MINUTES:-1} \"Server will shut down in ~{t}m! Get to a safe place.\"" \
     || echo "⚠️ mcrcon failed to send shutdown command"
+fi
+xtrace_restore
+
+if [[ "$use_rcon" == "true" ]]; then
   echo "⏳ Waiting ${SHUTDOWN_DELAY_MINUTES:-1} minutes for graceful shutdown..."
   sleep "$(( ${SHUTDOWN_DELAY_MINUTES:-1} * 60 + 30 ))"
 else
@@ -98,8 +107,29 @@ git commit -m "Auto-save before shutdown $(date -u +'%Y-%m-%d %H:%M:%S UTC')" ||
 # it back. Do NOT simplify this to a bare `git fetch && git rebase` — the stash step
 # is load-bearing.
 git stash push --include-untracked --quiet || echo "Nothing to stash"
-git pull --rebase
-git push origin main
+# A failed pull or push does not keep the VM up (Brendan, 2026-12-23): the save
+# is committed on this disk either way, staying up only bills, and the repair
+# needs a person, who can do it after the next start. One retry covers a blip.
+# Until it is pushed the save exists on this disk only, which is why
+# `make terraform-destroy-<GAME>` runs scripts/tools/gcp/check_save_pushed.sh first.
+save_pushed=false
+for attempt in 1 2; do
+  if git pull --rebase && git push origin main; then
+    save_pushed=true
+    break
+  fi
+  echo "⚠️ Save sync attempt $attempt failed." >&2
+  # Leave no half-finished rebase behind for the retry or the next boot's pull.
+  git rebase --abort 2>/dev/null || true
+  if (( attempt < 2 )); then
+    sleep 15
+  fi
+done
+if [[ "$save_pushed" == "true" ]]; then
+  echo "✅ Save pushed to origin."
+else
+  echo "❌ Save NOT pushed: it is committed on this disk only. Powering off anyway." >&2
+fi
 git stash pop --quiet || echo "No stash to pop"
 
 sudo systemctl poweroff
