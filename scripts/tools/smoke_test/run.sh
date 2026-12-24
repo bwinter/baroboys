@@ -32,6 +32,7 @@ GCP_USER="${GCP_USER:-bwinter_sc81}"
 
 exit_code=0
 IP=""
+APPLY_ATTEMPTED=false
 
 fail() { echo "❌ $*" >&2; exit_code=1; }
 pass() { echo "✅ $*"; }
@@ -46,9 +47,20 @@ teardown() {
         echo "⚠️  --skip-destroy set: VM left running at $IP"
         return
     fi
+    # Destroy only what this run could have created, and only in this game's
+    # workspace. `terraform destroy` acts on whichever workspace is selected, so
+    # running it after a failed select could tear down a different game's VM.
+    if [[ "$APPLY_ATTEMPTED" != "true" ]]; then
+        echo "ℹ️  Nothing was applied; skipping teardown."
+        return
+    fi
     header "Stage 6 — Teardown"
     cd "$TF_DIR"
-    terraform workspace select "$WORKSPACE" 2>/dev/null || true
+    if ! terraform workspace select "$WORKSPACE"; then
+        echo "❌ Could not select workspace '$WORKSPACE'; NOT destroying." >&2
+        echo "   A VM may still be running: make terraform-destroy-${GAME}" >&2
+        return
+    fi
     terraform destroy -auto-approve \
         -var-file="shared.tfvars" \
         -var-file="game/${GAME}.tfvars.json"
@@ -77,6 +89,7 @@ WORKSPACE="$(echo "$GAME" | tr '[:upper:]' '[:lower:]')"
 # Provision VM + firewall rules. build.sh is interactive — call terraform directly.
 terraform init -backend-config="backend/prod.hcl" -input=false
 terraform workspace select "$WORKSPACE" || terraform workspace new "$WORKSPACE"
+APPLY_ATTEMPTED=true
 terraform apply -auto-approve \
     -var-file="shared.tfvars" \
     -var-file="game/${GAME}.tfvars.json"
@@ -109,12 +122,14 @@ echo "Waiting for game-startup.service..."
 for i in $(seq 1 30); do
     serial=$(gcloud compute instances get-serial-port-output "$MACHINE_NAME" \
         --zone="$ZONE" --project="$PROJECT" 2>/dev/null || echo "")
-    if echo "$serial" | grep -q "Started game-startup.service"; then
+    # Here-strings, not `echo | grep -q`: under pipefail grep quitting at the first
+    # match can fail the pipeline and hide a match in a long serial log.
+    if grep -q "Started game-startup.service" <<< "$serial"; then
         pass "Boot sequence complete (after ${i}x polls)"
         break
     fi
     # Check for failures
-    if echo "$serial" | grep -q "dependency failed\|Failed to start"; then
+    if grep -q "dependency failed\|Failed to start" <<< "$serial"; then
         fail "Systemd failure detected in serial output"
         echo "$serial" | grep -E "dependency failed|Failed to start" | tail -5
         exit 1

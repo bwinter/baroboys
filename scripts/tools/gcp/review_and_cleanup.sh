@@ -221,12 +221,22 @@ done
 
 # =================== Empty GCS Buckets ===================
 
+
+# The save-backup bucket is empty most of the time (its recent/ objects expire
+# after 3 days) and the VM's shutdown backup fails without it, so it is kept by
+# name, like the shared static IP above. Space-separate more names to keep them.
+PRESERVED_BUCKETS="${PRESERVED_BUCKETS:-${SAVE_BACKUP_BUCKET:-${PROJECT}-baroboys-save-backups} tf-state-baroboys}"
+
 echo -e "\n🪣 Deleting empty GCS buckets..."
 bucket_names=$(gsutil ls -p "$PROJECT" 2>/dev/null || true)
 
 if [[ -n "$bucket_names" ]]; then
   for bucket in $bucket_names; do
-    if gsutil ls "${bucket}" | grep -q .; then
+    bucket_name="${bucket#gs://}"
+    bucket_name="${bucket_name%/}"
+    if [[ " $PRESERVED_BUCKETS " == *" $bucket_name "* ]]; then
+      echo "🔒 Preserving bucket: $bucket"
+    elif [[ -n "$(gsutil ls "${bucket}")" ]]; then
       echo "❌ Skipping non-empty bucket: $bucket"
     else
       echo "🗑 Deleting empty bucket: $bucket"
