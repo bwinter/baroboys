@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 from datetime import UTC, datetime
 
@@ -18,6 +19,14 @@ if ENV == "dev":
     print("🧪 Flask running in dev mode – using stubbed logs.")
 
 app = Flask(__name__, template_folder=TEMPLATE_DIR)
+
+# Valheim with -crossplay registers a session and logs "... join code 123456".
+# Players on other platforms join with that code instead of the address, and it
+# changes on every start. shared/startup.sh writes LAUNCH_MARKER to game.log at
+# each launch, so a code from an earlier session is not shown as current.
+JOIN_CODE_PATTERN = re.compile(r"join code (\d{4,})")
+JOIN_CODE_TAIL_BYTES = 2 * 1024 * 1024
+LAUNCH_MARKER = "🚀 Launching: "
 
 
 def load_manifest():
@@ -152,6 +161,26 @@ def get_manifest():
     return load_manifest(), 200
 
 
+@app.route("/api/join-code")
+def join_code():
+    """The latest crossplay join code in the game log, or null.
+
+    Only the end of the log is read: the game repeats the code whenever a player
+    joins or leaves, and the log grows for as long as the session runs. Games
+    that never log a code get null and the page hides the row.
+    """
+    try:
+        with open(os.path.join(LOG_DIR, "game.log"), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - JOIN_CODE_TAIL_BYTES))
+            tail = f.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return {"join_code": None}, 200
+    current_session = tail.rsplit(LAUNCH_MARKER, 1)[-1]
+    codes = JOIN_CODE_PATTERN.findall(current_session)
+    return {"join_code": codes[-1] if codes else None}, 200
+
+
 @app.route("/api/logs/<name>")
 def tail_log(name):
     manifest = load_manifest()
@@ -214,6 +243,7 @@ def directory():
             "title": f"Game Control — {manifest['game_name']}",
             "links": [
                 ("/status.json", "Structured Server Status", "GET"),
+                ("/api/join-code", "Crossplay Join Code (JSON)", "GET"),
                 ("/api/trigger-shutdown", "Trigger Graceful Shutdown", "POST"),
             ]
         },

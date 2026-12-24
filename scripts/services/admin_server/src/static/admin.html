@@ -226,6 +226,16 @@
                 </button>
                 <span class="small text-muted ms-auto" id="connection-note">…</span>
             </div>
+            <!-- Crossplay join code (Valheim), read from the game log by
+                 /api/join-code. Stays hidden for games that never print one. -->
+            <div class="connection-address d-flex align-items-center gap-2 flex-wrap mt-2 d-none" id="join-code-row">
+                <span class="small text-muted">Join code</span>
+                <code class="fs-5 text-info user-select-all" id="join-code">…</code>
+                <button class="btn btn-sm btn-outline-secondary" id="copy-join-code" type="button">
+                    <i class="bi bi-clipboard me-1"></i> <span id="copy-join-code-label">Copy</span>
+                </button>
+                <span class="small text-muted ms-auto">for crossplay players · changes on every start</span>
+            </div>
         </div>
     </div>
 
@@ -483,6 +493,66 @@
         }
     }
 
+    // The selection-based copy goes first: it is synchronous and works on this
+    // plain-HTTP page. navigator.clipboard exists only on HTTPS or localhost
+    // (so the old Copy button did nothing in production), and its promise can
+    // stay pending when the tab is not focused.
+    async function copyText(text) {
+        const scratch = document.createElement('textarea');
+        scratch.value = text;
+        scratch.setAttribute('readonly', '');
+        scratch.style.position = 'fixed';
+        scratch.style.opacity = '0';
+        document.body.appendChild(scratch);
+        scratch.select();
+        const copied = document.execCommand('copy');
+        scratch.remove();
+        if (copied) return true;
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+        return false;
+    }
+
+    function wireCopyButton(button, label, getText) {
+        const original = label.textContent;
+        button.addEventListener('click', async () => {
+            let copied = false;
+            try {
+                copied = await copyText(getText());
+            } catch {
+                copied = false;
+            }
+            label.textContent = copied ? 'Copied!' : 'Select and copy';
+            setTimeout(() => label.textContent = original, 1500);
+        });
+    }
+
+    // The crossplay join code changes on every game start, so ask again
+    // periodically rather than once.
+    async function refreshJoinCode() {
+        try {
+            const res = await fetch('/api/join-code');
+            if (!res.ok) return;
+            const code = (await res.json()).join_code;
+            document.getElementById('join-code-row').classList.toggle('d-none', !code);
+            if (code) document.getElementById('join-code').textContent = code;
+        } catch {
+            // Server unreachable: the heartbeat reports that.
+        }
+    }
+
+    // Shown when the admin server cannot be reached at all, which after a
+    // shutdown means the VM has powered off.
+    function showServerOffline() {
+        healthIcon.textContent = '🔌';
+        healthTitle.textContent = 'Server offline';
+        healthDetail.textContent =
+            'The server is not answering. After a shutdown this is expected: it has powered off.';
+        healthUpdated.textContent = '–';
+    }
+
     async function loadLog() {
         const refreshStartedAt = performance.now();
         logRefreshIcon.className = 'bi bi-arrow-clockwise refreshing-icon';
@@ -492,6 +562,9 @@
             const res = await fetch(`/api/logs/${val}`);
             output.textContent = await res.text();
             output.scrollTop = output.scrollHeight;
+        } catch {
+            // Server unreachable: keep the last log on screen; the heartbeat
+            // reports the outage.
         } finally {
             await keepRefreshIndicatorVisible(refreshStartedAt);
             logRefreshButton.setAttribute('aria-busy', 'false');
@@ -605,9 +678,18 @@
             }
             if (data) renderStatus(data);
         } catch (err) {
-            const detail = 'The server status could not be loaded. Check the admin logs.';
-            statusOutput.textContent = `⚠️ ${detail}\n\n${err.message}`;
-            showStatusUnavailable(detail);
+            if (err instanceof TypeError) {
+                // fetch() rejects with a TypeError when the server cannot be
+                // reached at all: there are no admin logs to go and check.
+                const detail = 'The server is not answering.';
+                statusOutput.textContent = `🔌 ${detail}`;
+                showStatusUnavailable(detail);
+                showServerOffline();
+            } else {
+                const detail = 'The server status could not be loaded. Check the admin logs.';
+                statusOutput.textContent = `⚠️ ${detail}\n\n${err.message}`;
+                showStatusUnavailable(detail);
+            }
         }
 
         // === Visual Feedback ===
@@ -620,14 +702,22 @@
     }
 
 
+    // Marks the cards while the admin server does not answer and clears the
+    // mark when it does. (Before, nothing ever set the mark, so the page kept
+    // showing its last healthy reading after the VM had gone.)
     async function checkHeartbeat() {
-        const res = await fetch('/api/ping');
-        if (!res.ok) throw new Error("Ping failed");
-
-        shutdownCard.classList.remove('disconnected-orange');
-        logCard.classList.remove('disconnected-orange');
-        summaryCard.classList.remove('disconnected-orange');
-        offlineMsg.classList.add('d-none');
+        let online = false;
+        try {
+            online = (await fetch('/api/ping')).ok;
+        } catch {
+            online = false;
+        }
+        [shutdownCard, logCard, summaryCard].forEach(
+            (card) => card.classList.toggle('disconnected-orange', !online));
+        offlineMsg.classList.toggle('d-none', online);
+        // A join code belongs to a running game: do not leave one on screen
+        // to be pasted somewhere after the server has gone.
+        if (!online) document.getElementById('join-code-row').classList.add('d-none');
     }
 
     const restartGameForm = document.getElementById('restart-game-form');
@@ -660,11 +750,14 @@
     shutdownForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!confirm('Save the game and shut down the server? This disconnects players.')) return;
-        pulseDangerCard(() => shutdownConfirm.innerText = '');
+        pulseDangerCard();
         const res = await fetch('/api/trigger-shutdown', {method: 'POST'});
         const data = await res.json();
+        // The message stays up: a shutdown takes a few minutes, and until the
+        // VM stops answering it is the only sign that one is under way.
         shutdownConfirm.innerText = data.time
-            ? `🟠 ${data.status} at ${data.time}`
+            ? `🟠 ${data.status} at ${data.time}. The world is being saved and pushed; ` +
+              'this page shows "Server offline" once the VM has powered off.'
             : `⚠️ ${data.status} (see logs for details)`;
     });
 
@@ -745,14 +838,11 @@
             if (tcpPorts.length) protoNote.push(`TCP ${tcpPorts.join(', ')}`);
             document.getElementById('connection-note').textContent =
                 protoNote.join(' · ') || 'no game ports declared';
-            document.getElementById('copy-connection').addEventListener('click', () => {
-                navigator.clipboard.writeText(connStr).then(() => {
-                    const lbl = document.getElementById('copy-label');
-                    const orig = lbl.textContent;
-                    lbl.textContent = 'Copied!';
-                    setTimeout(() => lbl.textContent = orig, 1500);
-                });
-            });
+            wireCopyButton(
+                document.getElementById('copy-connection'),
+                document.getElementById('copy-label'),
+                () => connStr
+            );
 
             // Replace dropdown contents with game-aware log set + nginx.
             const labelize = name =>
@@ -792,7 +882,15 @@
         loadLog();
         refreshStatus();
         checkHeartbeat();
+        refreshJoinCode();
     });
+
+    wireCopyButton(
+        document.getElementById('copy-join-code'),
+        document.getElementById('copy-join-code-label'),
+        () => document.getElementById('join-code').textContent
+    );
+    setInterval(refreshJoinCode, 30000);
 
     setInterval(() => {
         if (logAutoRefreshEnabled) loadLog();

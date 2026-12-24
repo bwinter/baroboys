@@ -225,6 +225,8 @@ Flask (`admin_server.py`) routes:
 - `POST /api/trigger-shutdown` → `systemctl restart game-shutdown.service`
 - `POST /api/restart-game` → `systemctl restart game-startup.service`
 - `GET /api/manifest` → the game manifest JSON
+- `GET /api/join-code` → the current session's crossplay join code read from `game.log`
+  (Valheim logs one at each start), or null; the Connect card shows it with a Copy button
 - `GET /api/logs/<name>` → last 500 lines of a whitelisted log file
 - `GET /api/directory` → Jinja template listing all routes
 

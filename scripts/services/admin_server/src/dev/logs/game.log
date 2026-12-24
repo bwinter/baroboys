@@ -51,3 +51,5 @@
 [2026-11-07 18:39:00] [World] Autosave started
 [2026-11-07 18:39:01] [World] Autosave completed
 [2026-11-07 18:40:00] [Server] Demo log reached end of sample window
+🚀 Launching: ./valheim_server.x86_64 -name SnowCrashServer -world Donaldsheim -password <redacted> -port 2456 -crossplay
+Session "SnowCrashServer" registered with join code 123456

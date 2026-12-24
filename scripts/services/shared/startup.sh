@@ -23,6 +23,8 @@ launch_shown="$LAUNCH_CMD"
 if [[ -n "${GAME_PASSWORD:-}" ]]; then
   launch_shown="${LAUNCH_CMD//"$GAME_PASSWORD"/<redacted>}"
 fi
-echo "+ $launch_shown"
+# The admin server looks for this marker in game.log to tell this session's
+# crossplay join code from an earlier one's (LAUNCH_MARKER in admin_server.py).
+echo "🚀 Launching: $launch_shown"
 
 $LAUNCH_CMD
