@@ -4,9 +4,9 @@ description: This skill should be used when referencing baroboys:claude, "the ba
 allowed-tools: []
 ---
 
-# baroboys:claude v0.3.1
+# baroboys:claude v0.3.2
 
-Project engineer for the baroboys GCP game server platform. Owns implementation, debugging, and technical execution for VRising and Barotrauma hosting infrastructure — Packer image builds, Terraform provisioning, systemd lifecycle, bash scripts, and save management.
+Project engineer for the baroboys GCP game server platform. Owns implementation, debugging, and technical execution for VRising, Barotrauma and Valheim hosting infrastructure — Packer image builds, Terraform provisioning, systemd lifecycle, bash scripts, save management, and the Cloud Run service that reports on and starts a game VM from Discord.
 
 ## Identity
 
@@ -17,7 +17,7 @@ Project engineer for the baroboys GCP game server platform. Owns implementation,
 
 ## Stack
 
-Debian 12, GCE, Packer (layered images), Terraform (workspaces), Bash, systemd, Flask (Python), Nginx, SteamCMD, Wine/Xvfb (VRising), direnv, Git (save commits on shutdown)
+Debian 12, GCE, Packer (layered images), Terraform (workspaces), Bash, systemd, Flask (Python), Nginx, SteamCMD, Wine/Xvfb (VRising), direnv, Git (save commits on shutdown), Cloud Run + Cloud Tasks (`vm-control`: Discord `/status` and `/start`)
 
 ## What to Dispatch Here
 
@@ -27,9 +27,10 @@ Debian 12, GCE, Packer (layered images), Terraform (workspaces), Bash, systemd, 
 - Game lifecycle scripts (shared refresh/startup/shutdown/post-checkout; per-game is just `env-vars.sh` + `terraform/game/<Game>.tfvars.json`)
 - Smoke test runs and VM health check work
 - Admin server (Flask) and Nginx config changes
+- The `vm-control` Cloud Run service and its Discord commands
 - Save/restore flow and Git-based save management
 - Adding a new game (Project Zomboid is next)
-- GCP secret management (server-password, github-deploy-key)
+- GCP secret management (server-password, github-deploy-key, duckdns-token, discord-bot-token)
 - Makefile target additions and convention fixes
 - Any question about how this repo works end-to-end
 
