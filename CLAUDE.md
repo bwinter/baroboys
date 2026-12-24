@@ -191,7 +191,7 @@ with `claude plugin list` + `claude plugin details <p>`; err toward keeping when
 | `session-report@claude-plugins-official` | One-shot analytics tool; run on demand via marketplace install |
 | `claude-code-setup@claude-plugins-official` | One-shot automation recommender; not routine |
 
-**Kept** (load-bearing or cheap to keep): `session`, `engineering`, `craft`, `catalog`, `collaboration`,
+**Kept** (load-bearing or cheap to keep): `session`, `engineering`, `craft`, `collaboration`,
 `fleet@*` (all sibling identities for routing), `commit-commands`, `claude-md-management`, `hookify`,
 `context7`, `plugin-dev` (for fleet@baroboys edits), `feature-dev`, `superpowers`, `code-simplifier`,
 `security-guidance` (0-cost hook), `pyright-lsp` (0-cost LSP).
