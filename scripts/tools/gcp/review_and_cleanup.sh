@@ -224,8 +224,9 @@ done
 
 # The save-backup bucket is empty most of the time (its recent/ objects expire
 # after 3 days) and the VM's shutdown backup fails without it, so it is kept by
-# name, like the shared static IP above. Space-separate more names to keep them.
-PRESERVED_BUCKETS="${PRESERVED_BUCKETS:-${SAVE_BACKUP_BUCKET:-${PROJECT}-baroboys-save-backups} tf-state-baroboys}"
+# name, like the shared static IP above. EXTRA_PRESERVED_BUCKETS (space-separated)
+# adds names to keep; it never replaces these two.
+PRESERVED_BUCKETS="${SAVE_BACKUP_BUCKET:-${PROJECT}-baroboys-save-backups} tf-state-baroboys ${EXTRA_PRESERVED_BUCKETS:-}"
 
 echo -e "\n🪣 Deleting empty GCS buckets..."
 bucket_names=$(gsutil ls -p "$PROJECT" 2>/dev/null || true)

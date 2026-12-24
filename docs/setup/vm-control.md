@@ -33,9 +33,11 @@ authenticates its callers itself:
   deploying account; export it with `;`-separated emails before deploying to
   allow others. With the variable unset the routes reject everyone. The token's
   audience must be the gcloud CLI's OAuth client, which is what
-  `gcloud auth print-identity-token` issues for a user account; set
-  `VM_CONTROL_OPERATOR_AUDIENCE` on the service to accept a different one (a
-  service account's audience-restricted token, for example).
+  `gcloud auth print-identity-token` issues for a user account; export
+  `VM_CONTROL_OPERATOR_AUDIENCE` before deploying to accept a different one (a
+  service account's audience-restricted token, for example). Both variables go
+  through the deploy script: it replaces every variable on the service, so a
+  value set on the service by hand does not survive the next deploy.
 
 ## Manual invocation
 

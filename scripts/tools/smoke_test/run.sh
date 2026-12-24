@@ -59,11 +59,16 @@ teardown() {
     if ! terraform workspace select "$WORKSPACE"; then
         echo "❌ Could not select workspace '$WORKSPACE'; NOT destroying." >&2
         echo "   A VM may still be running: make terraform-destroy-${GAME}" >&2
-        return
+        # Non-zero even when every check passed: a VM left running and billing
+        # must not end in exit 0. (exit inside the EXIT trap sets the status.)
+        exit 1
     fi
-    terraform destroy -auto-approve \
+    if ! terraform destroy -auto-approve \
         -var-file="shared.tfvars" \
-        -var-file="game/${GAME}.tfvars.json"
+        -var-file="game/${GAME}.tfvars.json"; then
+        echo "❌ terraform destroy FAILED. A VM may still be running: make terraform-destroy-${GAME}" >&2
+        exit 1
+    fi
     pass "Terraform destroy complete"
 }
 trap teardown EXIT

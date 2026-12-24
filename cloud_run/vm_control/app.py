@@ -40,8 +40,9 @@ OPERATOR_EMAILS = {
 # `gcloud auth print-identity-token` for a user account issues tokens for the
 # gcloud CLI's own OAuth client. Pinning that audience rejects a Google ID token
 # the same account handed to some other website.
-OPERATOR_TOKEN_AUDIENCE = os.environ.get(
-    "VM_CONTROL_OPERATOR_AUDIENCE", "32555940559.apps.googleusercontent.com"
+OPERATOR_TOKEN_AUDIENCE = (
+    os.environ.get("VM_CONTROL_OPERATOR_AUDIENCE")
+    or "32555940559.apps.googleusercontent.com"
 )
 CONFIG_PATH = Path(__file__).with_name("instances.json")
 ACTIVE_STATES = {"PROVISIONING", "STAGING", "RUNNING", "STOPPING", "SUSPENDING"}
