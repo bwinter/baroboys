@@ -5,51 +5,42 @@
 ## Active
 
 ### Near-term
-- **[HUMAN-GATED 2026-12-23] Deploy the vm-control fix: `make vm-control-deploy`.** The live Cloud
-  Run service is public (it has to be, for Discord) and, until this deploy, its running revision
-  checks nothing on `/v1/instances` and `/v1/instances/<game>/start`: anyone who learns the
-  service URL can start a game VM (`[VERIFIED]` live policy on 2026-12-23: `allUsers` holds
-  `roles/run.invoker`). The repo has the check since `abf0b43` (`verify_operator_request` in
-  `cloud_run/vm_control/app.py`; behaviour in `docs/setup/vm-control.md`). DONE WHEN a bare
-  `curl <service-url>/v1/instances` returns 401 and `make vm-control-invoke ACTION=status` still
-  works for the deploying account. Asked 2026-12-23 in the review report. [read at 01922c8]
-- **[HUMAN-GATED 2026-12-23] Resting state: is the game VM meant to sit stopped, or destroyed?**
-  `docs/design.md` § Cost Philosophy says destroyed between sessions. Since Discord `/start` it
-  has sat stopped (TERMINATED since 2026-11-22), which keeps `/start` working and costs the boot
-  disk: $3.32 of the $4.61 billed over 2026-11-23..12-22 (`[VERIFIED]` billing export; the budget
-  is $5/mo; the rest was image storage $0.83 and secret versions $0.46, which no tool prunes).
-  Two tools assume destroyed: `make clean` deletes every stopped VM (`review_and_cleanup.sh`,
-  "Deleting all stopped VMs") and a smoke test destroys the game's VM when it finishes; after
-  either, `/start` answers "not deployed" until the next `make terraform-apply-<GAME>`. On
-  "stopped": make `make clean` skip the game VMs and say so in `docs/design.md`. On "destroyed":
-  nothing to build, `make destroy` after sessions. Asked 2026-12-23 in the review report.
-  [read at 01922c8]
-- **[HUMAN-GATED 2026-12-23] A failed save push at shutdown: stay up, or power off?**
-  `scripts/services/shared/shutdown.sh` runs under `set -e`, so when `git pull --rebase` or
-  `git push` fails it exits before `systemctl poweroff`. The VM then stays up and billing, and the
-  idle check re-runs the whole shutdown about every minute (for Valheim, one more bucket archive
-  each time) until someone notices; the 3h uptime alert is the backstop. By then the save is
-  committed on the VM's disk. Powering off anyway would push it at the next shutdown, but a
-  destroy or `make clean` before that loses the commit (the bucket archive lasts 3 days).
-  `[SYNTHESIS]` from reading the script; no failed push has been observed. On "power off": log
-  the failed pull or push and still reach poweroff. Asked 2026-12-23 in the review report.
-  [read at 01922c8]
-- **Keep the server password out of the log files (`set -x`).** Scripts that run with `set -x`
-  trace the secret into files the admin panel serves: `scripts/dependencies/nginx/refresh.sh`
-  (the `htpasswd` command line, into `admin_server.log` and the Packer build output);
-  `shared/post-checkout.sh` and `Valheim/env-vars.sh` (`GAME_PASSWORD=`, then through
-  `shared/startup.sh` the whole `LAUNCH_CMD` with `-password`, into `game_refresh.log`,
-  `game_startup.log` and `game.log`); `VRising/env-vars.sh` and `shared/shutdown.sh`
-  (`RCON_PASSWORD=` and the `mcrcon -p` line, into `game_shutdown.log`). Readers of those logs
-  already hold the password, so the exposure is a pasted excerpt. Owner: baroboys:claude at its
-  next wake (execution). First step, startable without a VM: turn xtrace off around those lines,
-  restoring it with an `if` (a bare `[[ ... ]] && set -x` as the last line of a sourced file
-  fails the caller under `set -e`), and check with a stub `gcloud` on `PATH` that a fake secret
-  never reaches stderr. DONE WHEN a boot and a shutdown on a live VM leave no password in
-  `/var/log/baroboys/*.log`. Two one-line changes from the same review ride that live boot:
-  `make admin-logs-<GAME>` and `docs/usage/troubleshooting.md` read `journalctl`, but these
-  units log to files (`StandardOutput=append:`), so the journal holds only systemd's own lines;
-  and Flask binds `0.0.0.0:5000` where `127.0.0.1` is all Nginx needs. [read at 01922c8]
+- **[HUMAN-GATED 2026-12-23] Deploy vm-control: `make vm-control-deploy`.** Two things wait on
+  it. The operator check on the public `/v1` start route (`abf0b43`, `verify_operator_request` in
+  `cloud_run/vm_control/app.py`): until deployed, anyone who learns the service URL can start a
+  game VM (`[VERIFIED]` live policy on 2026-12-23: `allUsers` holds `roles/run.invoker`). And the
+  plain "no game server is set up right now" Discord reply (`3d0e6f9`). Brendan 2026-12-23:
+  «That would be nice». DONE WHEN a bare `curl <service-url>/v1/instances` returns 401,
+  `make vm-control-invoke ACTION=status` still works for the deploying account, and Discord
+  `/status` answers. Asked 2026-12-23 whether he runs it or baroboys:claude does.
+  [read at 3d0e6f9]
+- **[HUMAN-GATED 2026-12-23] Destroy the stopped Valheim VM: `make terraform-destroy-Valheim`.**
+  Brendan 2026-12-23: the resting state is destroyed («I was thinking we should destroy it»).
+  The VM has sat stopped since 2026-11-22 at $3.32 a month for its disk (`[VERIFIED]` billing
+  export, 2026-11-23..12-22). Its last save is on origin: `scripts/tools/gcp/check_save_pushed.sh
+  Valheim` passed on 2026-12-23 (auto-save `0d834b5`, 35 seconds before the VM stopped). Asked
+  2026-12-23 whether he runs it or baroboys:claude does. [read at 3d0e6f9]
+- **[HUMAN-GATED 2026-12-23] The first Discord command after a quiet spell often fails: pick the
+  fix.** Brendan 2026-12-23: «The first message often errors.» Discord allows 3 seconds for the
+  first reply. On a cold start the service's imports alone took 2.8 s locally with compiled
+  bytecode (`python -X importtime`: Flask, gRPC and the Google client stack are most of it),
+  before the container start and the Cloud Tasks call. `[SYNTHESIS]`: the request log holds
+  nothing from the last 45 days to confirm it; CPU boost is already on. Options: (a) reply to
+  Discord before queueing the work, which needs `--no-cpu-throttling` so the queueing still runs
+  after the reply (an instance is then billed for its ~15 idle minutes after each use, inside the
+  free tier at this volume); (b) a Cloud Scheduler ping of `/health` every 10 minutes to keep one
+  instance warm ($0, one new always-on resource); (c) leave it. Lean: (a). Either fix needs a
+  deploy and a test from Discord. Asked 2026-12-23. [read at 3d0e6f9]
+- **First live boot after the 2026-12-23 changes: check them on the VM.** None of these has run
+  on a VM yet; each was verified against stubs. The idle check and admin panel leaving a running
+  shutdown alone (`3138b4a`); the shutdown's push retry and power-off (`3b69d6b`); no password in
+  `/var/log/baroboys/*.log` after a boot and a shutdown (`e0d7e5c`; `nginx/refresh.sh` was checked
+  by reading only); `game-refresh` at 900 seconds. Owner: baroboys:claude at the next session
+  with a VM up (execution): grep the logs for the password, and read `game_shutdown.log` for
+  "Save pushed to origin". Two one-line changes ride the same boot: `make admin-logs-<GAME>` and
+  `docs/usage/troubleshooting.md` read `journalctl`, but these units log to files
+  (`StandardOutput=append:`), so the journal holds only systemd's own lines; and Flask binds
+  `0.0.0.0:5000` where `127.0.0.1` is all Nginx needs. [read at 3d0e6f9]
 - **Project rename** — "baroboys" → something generic. Image/tag prefixes already stripped as prep.
 - [Games](todo/games.md) — Zomboid, Valheim, template-based onboarding
 - [Testing](todo/testing.md) — smoke tests, CI tiers, manual QA
@@ -64,7 +55,11 @@
 ### Medium-term
 
 - **Save files to GCS** — reduce repo bloat. `gsutil cp` instead of git commit. Trade-off:
-  loses "Git as backup" simplicity.
+  loses "Git as backup" simplicity. Measured 2026-12-23: the pack is 728 MiB, and
+  `make clean-git` no longer shrinks what grows. `bfg_pre_cleanup.sh` matches
+  `AutoSave_.*\.save\.gz` but not Valheim's `worlds_local/` files or VRising's raw `.save`
+  files, while its `\.json$|\.xml$` patterns match every JSON and XML file by basename (HEAD is
+  protected, their history is not). [read at 3d0e6f9]
 
 - **Refactor games into subdir** — move `Barotrauma/` and `VRising/` under `games/`.
   GAME_DIR change cascades automatically (all paths derive from it). Low risk.
