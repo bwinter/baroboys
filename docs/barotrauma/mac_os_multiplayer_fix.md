@@ -14,14 +14,8 @@ This was a known Barotrauma issue on non-Windows platforms.
 Install [LuaCsForBarotrauma](https://steamcommunity.com/sharedfiles/filedetails/?id=2559634234)
 (Steam Workshop mod by evilfactory).
 
-Manual install (if Workshop doesn't work):
-
-```bash
-wget https://github.com/Jlobblet/Barotrauma-Save-Decompressor/releases/download/v1.5.0.0/luacsforbarotrauma_build_linux.tar.gz \
-  -O /tmp/luacsforbarotrauma.tar.gz
-```
-
-Extract into the Barotrauma install directory (see [mac_os_install_paths.md](mac_os_install_paths.md)).
+Manual install (if Workshop doesn't work): download the build for your platform from the
+mod's releases page (linked under Notes) and extract it into the Barotrauma install directory (see [mac_os_install_paths.md](mac_os_install_paths.md)).
 
 ## Notes
 

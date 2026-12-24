@@ -42,6 +42,9 @@ ruff check $(git ls-files '*.py')
 python3 -m py_compile $(git ls-files '*.py')
 ```
 
+`make test` runs the unit tests for the admin server and the Cloud Run vm-control service.
+They are fully mocked (no GCP, Discord or VM is contacted) and need `uv` installed.
+
 ### Terraform
 
 ```bash

@@ -51,30 +51,39 @@ Error:
 open() "/etc/nginx/.htpasswd" failed (13: Permission denied)
 ```
 
-Fix it:
+Fix it. The file holds password hashes, so keep it to root and Nginx's `www-data` group
+rather than opening it to everyone; this is what `nginx/refresh.sh` sets at boot:
 
 ```bash
-/usr/bin/sudo chmod 644 /etc/nginx/.htpasswd
+/usr/bin/sudo chown root:www-data /etc/nginx/.htpasswd
+/usr/bin/sudo chmod 640 /etc/nginx/.htpasswd
 ```
 
 ---
 
-## 👤 4. Check if `vrising` User Exists
+## 👤 4. Check the Login Name Exists
 
 Error:
 
 ```text
-user "vrising" was not found in "/etc/nginx/.htpasswd"
+user "<name>" was not found in "/etc/nginx/.htpasswd"
 ```
 
-View file:
+The login is the active world/save name (for example `Donaldsheim`); `admin` also works.
+View the names in the file:
 
 ```bash
-cat /etc/nginx/.htpasswd
+/usr/bin/sudo cut -d: -f1 /etc/nginx/.htpasswd
 ```
 
-If missing, htpasswd is derived from `server-password` at boot by `nginx/refresh.sh`.
-To regenerate manually:
+The file is derived from `server-password` at boot by `nginx/refresh.sh`. To rebuild it the
+same way:
+
+```bash
+/usr/bin/sudo systemctl restart admin-server-refresh.service
+```
+
+Or by hand:
 
 ```bash
 ADMIN_USERNAME="<active-world-name>"
@@ -94,10 +103,13 @@ Visit:
 http://<your-ip>:8080/api/logs/game.log
 ```
 
-If you get a `403 Forbidden`, fix log dir permissions:
+Nginx does not read the log files itself: it proxies `/api/` to the Flask admin server,
+which runs as `bwinter_sc81`, the owner of `/var/log/baroboys`. So an error here is an
+admin-server problem, not a file-permission one. Check the service and its own log:
 
 ```bash
-/usr/bin/sudo chmod -R o+r /var/log/baroboys
+/usr/bin/sudo systemctl status admin-server-startup.service
+tail -n 50 /var/log/baroboys/admin_server.log
 ```
 
 ---

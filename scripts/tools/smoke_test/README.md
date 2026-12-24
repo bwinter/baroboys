@@ -6,10 +6,15 @@ the VM, runs checks from outside and inside, then tears down.
 ## Usage
 
 ```bash
-./scripts/tools/smoke_test/run.sh [--game VRising|Barotrauma] [--skip-destroy]
+./scripts/tools/smoke_test/run.sh [--game=VRising|Barotrauma|Valheim] [--skip-destroy]
 ```
 
 `--skip-destroy` leaves the VM running after tests for manual inspection.
+
+The test uses the game's own Terraform workspace, so the VM it destroys at the end is the
+game's real VM: do not run it while people are playing. It destroys only after its own apply
+and only in its own workspace, and it exits non-zero if it could not destroy, so a VM is never
+left running behind a passing result.
 
 ## What It Tests
 
