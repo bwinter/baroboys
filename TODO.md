@@ -18,12 +18,14 @@
   on a VM yet; each was verified against stubs. The idle check and admin panel leaving a running
   shutdown alone (`3138b4a`); the shutdown's push retry and power-off (`3b69d6b`); no password in
   `/var/log/baroboys/*.log` after a boot and a shutdown (`e0d7e5c`; `nginx/refresh.sh` was checked
-  by reading only); `game-refresh` at 900 seconds. Owner: baroboys:claude at the next session
+  by reading only); `game-refresh` at 900 seconds; the admin page's Copy
+  buttons over plain HTTP, its offline state after a shutdown, and Valheim's join-code row
+  (`f2f4e2f`; seen in Chrome against the dev server only). Owner: baroboys:claude at the next session
   with a VM up (execution): grep the logs for the password, and read `game_shutdown.log` for
   "Save pushed to origin". Two one-line changes ride the same boot: `make admin-logs-<GAME>` and
   `docs/usage/troubleshooting.md` read `journalctl`, but these units log to files
   (`StandardOutput=append:`), so the journal holds only systemd's own lines; and Flask binds
-  `0.0.0.0:5000` where `127.0.0.1` is all Nginx needs. [read at 3d0e6f9]
+  `0.0.0.0:5000` where `127.0.0.1` is all Nginx needs. [read at f2f4e2f]
 - **Project rename** — "baroboys" → something generic. Image/tag prefixes already stripped as prep.
 - [Games](todo/games.md) — Zomboid, Valheim, template-based onboarding
 - [Testing](todo/testing.md) — smoke tests, CI tiers, manual QA
