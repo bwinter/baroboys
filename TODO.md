@@ -5,32 +5,15 @@
 ## Active
 
 ### Near-term
-- **[HUMAN-GATED 2026-12-23] Deploy vm-control: `make vm-control-deploy`.** Two things wait on
-  it. The operator check on the public `/v1` start route (`abf0b43`, `verify_operator_request` in
-  `cloud_run/vm_control/app.py`): until deployed, anyone who learns the service URL can start a
-  game VM (`[VERIFIED]` live policy on 2026-12-23: `allUsers` holds `roles/run.invoker`). And the
-  plain "no game server is set up right now" Discord reply (`3d0e6f9`). Brendan 2026-12-23:
-  «That would be nice». DONE WHEN a bare `curl <service-url>/v1/instances` returns 401,
-  `make vm-control-invoke ACTION=status` still works for the deploying account, and Discord
-  `/status` answers. Asked 2026-12-23 whether he runs it or baroboys:claude does.
-  [read at 3d0e6f9]
-- **[HUMAN-GATED 2026-12-23] Destroy the stopped Valheim VM: `make terraform-destroy-Valheim`.**
-  Brendan 2026-12-23: the resting state is destroyed («I was thinking we should destroy it»).
-  The VM has sat stopped since 2026-11-22 at $3.32 a month for its disk (`[VERIFIED]` billing
-  export, 2026-11-23..12-22). Its last save is on origin: `scripts/tools/gcp/check_save_pushed.sh
-  Valheim` passed on 2026-12-23 (auto-save `0d834b5`, 35 seconds before the VM stopped). Asked
-  2026-12-23 whether he runs it or baroboys:claude does. [read at 3d0e6f9]
-- **[HUMAN-GATED 2026-12-23] The first Discord command after a quiet spell often fails: pick the
-  fix.** Brendan 2026-12-23: «The first message often errors.» Discord allows 3 seconds for the
-  first reply. On a cold start the service's imports alone took 2.8 s locally with compiled
-  bytecode (`python -X importtime`: Flask, gRPC and the Google client stack are most of it),
-  before the container start and the Cloud Tasks call. `[SYNTHESIS]`: the request log holds
-  nothing from the last 45 days to confirm it; CPU boost is already on. Options: (a) reply to
-  Discord before queueing the work, which needs `--no-cpu-throttling` so the queueing still runs
-  after the reply (an instance is then billed for its ~15 idle minutes after each use, inside the
-  free tier at this volume); (b) a Cloud Scheduler ping of `/health` every 10 minutes to keep one
-  instance warm ($0, one new always-on resource); (c) leave it. Lean: (a). Either fix needs a
-  deploy and a test from Discord. Asked 2026-12-23. [read at 3d0e6f9]
+- **[HUMAN-GATED 2026-12-23] Try `/status` in Discord after a quiet spell.** The fix for the
+  first command failing is deployed (`0517a3c`: the reply goes out before the work is queued,
+  the Google client imports are lazy, the service runs with `--no-cpu-throttling`). The cause was
+  inferred from import timings, not observed (the request log held nothing from the last 45
+  days), so only a real command after 15 or more idle minutes shows whether the reply now lands
+  inside Discord's 3 seconds. Expected reply while no VM exists: "No game server is set up right
+  now…". If it still fails cold, the next lever is a Cloud Scheduler ping of `/health` every 10
+  minutes to keep one instance warm ($0, one new always-on resource). Asked 2026-12-23.
+  [read at 0517a3c]
 - **First live boot after the 2026-12-23 changes: check them on the VM.** None of these has run
   on a VM yet; each was verified against stubs. The idle check and admin panel leaving a running
   shutdown alone (`3138b4a`); the shutdown's push retry and power-off (`3b69d6b`); no password in
