@@ -79,8 +79,9 @@ make game-ssh-<GAME>
 
 On the server:
 ```bash
-# restart Nginx:
-/usr/bin/sudo systemctl reload nginx
+# re-derive the admin panel login from the new password (reloading Nginx
+# alone keeps the old one):
+/usr/bin/sudo systemctl restart admin-server-refresh.service
 
 # rebuild configs:
 /usr/bin/sudo systemctl restart game-refresh.service

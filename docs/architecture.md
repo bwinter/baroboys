@@ -102,7 +102,9 @@ game doesn't affect another. `make terraform-apply-VRising` or `make terraform-d
 The `cloud_run/vm_control` service is shared infrastructure outside those game workspaces.
 It reads a fixed VM-instance mapping and can inspect or start existing VMs; it does not create
 or destroy them. Its public Discord interaction endpoint is protected by Discord signature and
-guild/channel allowlists. `make bootstrap` establishes and deploys it, while
+guild/channel allowlists. The service has to stay public for Discord, so Cloud Run's invoker
+check protects nothing: the manual `/v1` routes check a Google identity token against an
+operator allowlist themselves (`docs/setup/vm-control.md`). `make bootstrap` establishes and deploys it, while
 `make vm-control-deploy` publishes later code changes.
 
 Discord interactions that need Compute Engine API calls are acknowledged immediately,
@@ -169,6 +171,11 @@ Triggered by any of:
 - Admin panel "Trigger Shutdown" button → POST `/api/trigger-shutdown` → `systemctl restart game-shutdown.service`
 - `idle_check.sh` after 60 min CPU at or below the idle threshold (22 / vCPU count %) → `systemctl restart game-shutdown.service`
 - VM stop event (poweroff/halt/reboot) → `game-shutdown.service` via `[Install] WantedBy=poweroff.target`
+
+`systemctl restart` on a oneshot that is still running stops it first. The idle check fires every
+minute and a shutdown can take longer than that, so both the idle check and the admin panel look
+at `systemctl is-active game-shutdown.service` and leave a shutdown that is `activating` alone,
+rather than killing it partway through the save push. A failed shutdown is retried.
 
 `game-shutdown.service` runs `scripts/services/shared/shutdown.sh` as `bwinter_sc81`.
 `TimeoutStartSec=600` — VRising takes up to ~390s to save and exit cleanly; 300s was too short.
@@ -267,7 +274,7 @@ Four secrets live in GCP Secret Manager. The VM fetches the first two at runtime
 
 | Secret | Used by | Purpose |
 |--------|---------|---------|
-| `github-deploy-key` | `refresh_repo.sh` at every boot | ECDSA SSH key to clone/pull private repo |
+| `github-deploy-key` | `refresh_repo.sh` at every boot | ECDSA SSH key to clone/pull the repo and push saves to it |
 | `server-password` | `shared/post-checkout.sh` (game config), `env-vars.sh` (RCON), `nginx/refresh.sh` (htpasswd) | Single password for game join, admin panel, and RCON |
 | `duckdns-token` | `tools/duckdns/update_duckdns.sh`, called by `terraform/build.sh` after apply (local) | Updates `baroboys.duckdns.org` to the VM's IP |
 | `discord-bot-token` | `tools/discord/register_commands.sh` (local, `make discord-register-commands`) | Registers Discord guild commands; not passed to Cloud Run (see `docs/setup/vm-control.md`) |

@@ -58,15 +58,18 @@ for the long-running process. See `docs/architecture.md` for the full dependency
 **Optimize for near-zero idle cost.** The server runs only during active play sessions; it is
 fully destroyed between sessions (not just stopped — `make destroy` tears down the VM entirely).
 This is a hard constraint: any new feature or infrastructure addition should be evaluated against
-its always-on cost. A stopped VM costs nothing; a Cloud Function costs near-nothing but is still
+its always-on cost. A destroyed VM costs nothing; a stopped one still bills for its boot disk
+($3.32 of the $4.61 the whole project cost at rest over the 30 days from 2026-11-23, the rest
+being image storage and secret versions); a Cloud Function costs near-nothing but is still
 "always on" in billing terms; a second persistent VM is a non-starter.
 
 Consequences:
 - One VM per game (game + admin panel + idle-check) — no separate management server
 - Admin panel is on the game VM, so it can't help start a stopped VM (the circular dependency is
   intentional — fixing it would require always-on infrastructure)
-- `make start` from a local terminal is the correct start mechanism; no bookmarkable URL is
-  worth adding always-on infra to support
+- A stopped VM is started with `make game-start-<GAME>` from a local terminal, or with Discord
+  `/start` through the Cloud Run `vm-control` service, which scales to zero and so adds no
+  always-on cost (`docs/setup/vm-control.md`). A destroyed VM needs `make terraform-apply-<GAME>`.
 
 ---
 

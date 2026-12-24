@@ -1,6 +1,6 @@
 # Infrastructure Automation for Game Servers
 
-This project automates the hosting of game servers (currently works for VRising and Barotrauma).
+This project automates the hosting of game servers (currently works for VRising, Barotrauma and Valheim).
 
 A design priority was low cost, ideally 0 when unused. To that end, this repo saves all state (essentially) to GitHub — allowing `terraform destroy` to purge GCP down to a near 0 cost.
 
@@ -22,7 +22,7 @@ There is a small admin console for managing the server and accessing the logs. I
     brew tap hashicorp/tap
     brew install hashicorp/tap/packer
     ```
-- Google Cloud SDK (`gcloud`) (see [docs/setup/installing-gcloud.md](docs/setup/gcp-service-accounts.md) for help installing)
+- Google Cloud SDK (`gcloud`) (see [docs/setup/installing-gcloud.md](docs/setup/installing-gcloud.md) for help installing)
 - A valid GCP project (e.g., `europan-world`)
 - GitHub project (e.g. `baroboys`)
 - `direnv` (see .envrc for configuration)
@@ -181,6 +181,12 @@ make help
 
 - **VRising State & Mods** (`/VRising`)
     - Contains saved games and game server config
+
+- **Valheim State** (`/Valheim`)
+    - Contains the saved world and the admin, ban and permitted lists
+
+- **Discord / VM control** (`/cloud_run`)
+    - Cloud Run service that reports on and starts a stopped game VM from Discord
 
 ---
 

@@ -14,7 +14,9 @@ for the title-case game name (e.g. `VRising`, `Barotrauma`, `Zomboid`).
 | `scripts/dependencies/` | New apt installers if the game needs them (Java, Wine, etc.) |
 | `<Game>/` (repo root) | Game state: saves, config templates, admin/ban lists |
 | `packer/game/<Game>.pkr.hcl` | Packer image template |
-| `Makefile` | Add to `GAMES` list — auto-generates 3 targets |
+| `Makefile` | Add to `GAMES` list — auto-generates the per-game targets |
+| `.gitignore` | Ignore the SteamCMD install under `<Game>/`, re-including only the tracked paths |
+| `cloud_run/vm_control/` | Add the game to `instances.json` and `DISPLAY_NAMES` so Discord can control it |
 
 **You do NOT need to create:** post-checkout.sh, startup.sh, shutdown.sh, refresh.sh, systemd
 units, firewall rules, or admin-server log entries. Firewall rules generate from
@@ -133,6 +135,12 @@ Gitignore generated config and save files unless the save is intentionally part 
 the repository state. Raw save files are the committed format. Keep the complete
 save directory free of tool-generated archive or compression artifacts.
 
+SteamCMD installs the game into this same directory, so `.gitignore` has to cover
+everything the repo does not own. The `Valheim/*` block is the pattern to copy:
+ignore `<Game>/*`, then re-include the tracked paths. Without it, the
+`git stash --include-untracked` steps at boot and shutdown sweep the whole game
+install into Git objects on the VM.
+
 ---
 
 ### 5. Packer template — `packer/game/<Game>.pkr.hcl`
@@ -161,10 +169,19 @@ See `VRising.pkr.hcl` for the full pattern with extra dependencies.
 Add `<Game>` (title case) to the `GAMES` variable:
 
 ```makefile
-GAMES := Barotrauma VRising <Game>
+GAMES := Barotrauma VRising Valheim <Game>
 ```
 
-Auto-generates: `make build-game-<Game>`, `make terraform-apply-<Game>`, `make smoke-test-<Game>`.
+Auto-generates every per-game target: `make build-game-<Game>`, `make terraform-apply-<Game>`,
+`make smoke-test-<Game>`, the `game-*`, `refresh-*` and `admin-*` targets, and the rest in `make help`.
+
+---
+
+### 7. Discord control — `cloud_run/vm_control/`
+
+Add the game to `instances.json` (instance name, zone, `game_port`) and to `DISPLAY_NAMES`
+in `app.py`, then run `make vm-control-deploy`. Discord's `/status` and `/start` look the
+game up in both; a game that is in `instances.json` but not in `DISPLAY_NAMES` makes them fail.
 
 ---
 
@@ -186,7 +203,8 @@ Auto-generates: `make build-game-<Game>`, `make terraform-apply-<Game>`, `make s
 - `LAUNCH_CMD="./valheim_server.x86_64 -name ... -world ... -password ..."`
 - Config is command-line args; `templates: []` in the tfvars.json
 - Shutdown: SIGTERM — no RCON
-- Saves: `~/.config/unity3d/IronGate/Valheim/worlds_local/`
+- Saves: `$GAME_DIR/worlds_local/<world>/` (the launch command passes `-savedir $GAME_DIR`;
+  Valheim's default would be `~/.config/unity3d/IronGate/Valheim/worlds_local/`)
 - Ports: UDP 2456–2458
 
 ### Project Zomboid
