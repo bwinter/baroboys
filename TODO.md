@@ -88,3 +88,16 @@ These are interesting but not current priority.
 
 Completed work lives in `git log`, `docs/architecture.md`, and inline comments.
 Near-term items are removed from this list once their rationale is captured in docs.
+
+---
+
+## Current reign — the 1st Day (mutable status field; replace wholesale at the next rotation)
+
+**1st Day — live.** First of its line, set up 2026-12-25; no handover yet.
+MODE: work from the Near-term list above.
+SPOKES: none yet.
+ERRORS: none yet.
+STANDING-PRIORITY: none set.
+CERTIFY: not yet run.
+TRANSFER: the open items above, each in its own section.
+SEAM: hand over when the successor has finished certify in both directions and nothing is half done (no image build, deploy or live server in progress).
