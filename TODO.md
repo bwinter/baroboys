@@ -14,6 +14,12 @@
   now…". If it still fails cold, the next lever is a Cloud Scheduler ping of `/health` every 10
   minutes to keep one instance warm ($0, one new always-on resource). Asked 2026-12-23.
   [read at 0517a3c]
+- **[HUMAN-GATED 2026-12-25] Delete the server's old account SSH key**, at
+  https://github.com/settings/keys, the one with fingerprint
+  `SHA256:Soem9KIMGz06A5KWBCYT+tettCi7lEKIHVphLULcVfc`. The server now has a repo-only deploy key
+  (secret `github-deploy-key` version 5); it was tested from the Mini for pull, dry-run push and
+  refusal on another repo. Then disable secret version 4, which still holds the old private key.
+  Asked through bastion 2026-12-25. [read at 4210281]
 - **First live boot after the 2026-12-23 changes: check them on the VM.** None of these has run
   on a VM yet; each was verified against stubs. The idle check and admin panel leaving a running
   shutdown alone (`3138b4a`); the shutdown's push retry and power-off (`3b69d6b`); no password in
@@ -22,7 +28,8 @@
   buttons over plain HTTP, its offline state after a shutdown, and Valheim's join-code row
   (`f2f4e2f`; seen in Chrome against the dev server only). Owner: baroboys:claude at the next session
   with a VM up (execution): grep the logs for the password, and read `game_shutdown.log` for
-  "Save pushed to origin". Two one-line changes ride the same boot: `make admin-logs-<GAME>` and
+  "Save pushed to origin", which is also the first real push with the new deploy key (the boot's
+  pull is in `refresh_repo.log`). Two one-line changes ride the same boot: `make admin-logs-<GAME>` and
   `docs/usage/troubleshooting.md` read `journalctl`, but these units log to files
   (`StandardOutput=append:`), so the journal holds only systemd's own lines; and Flask binds
   `0.0.0.0:5000` where `127.0.0.1` is all Nginx needs. [read at f2f4e2f]

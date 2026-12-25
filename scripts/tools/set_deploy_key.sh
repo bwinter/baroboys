@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
-# Generates an SSH deploy key, adds it to GitHub, and stores the private
-# key in GCP Secret Manager. Idempotent — safe to re-run (replaces the
-# existing secret version, but the GitHub deploy key must be manually
-# removed first if regenerating).
+# Generates an SSH key, adds it to this repo as a deploy key with write access,
+# and stores the private key in GCP Secret Manager. Safe to re-run: each run
+# adds another deploy key and another secret version, and the VM reads the
+# latest version at its next boot. After that boot works, remove the older
+# deploy key on GitHub and disable the older secret version.
 
 SECRET_NAME="github-deploy-key"
 PROJECT="${PROJECT:-$(gcloud config get-value project 2>/dev/null)}"

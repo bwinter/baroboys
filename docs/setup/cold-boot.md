@@ -71,7 +71,8 @@ make secret-set-duckdns-token # DuckDNS token for baroboys.duckdns.org
 ```
 
 `secret-set-deploy-key` generates an ECDSA key, adds it to GitHub as a deploy key (write access),
-and stores the private key in Secret Manager. Requires `gh` CLI.
+and stores the private key in Secret Manager. Requires `gh` CLI. A re-run adds another key; see
+[github-deploy-key.md](github-deploy-key.md) § Replacing the key.
 
 **If `secret-set-deploy-key` fails:** Check `gh auth status`. The deploy key can also be created
 manually — see [github-deploy-key.md](github-deploy-key.md).
