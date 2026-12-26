@@ -6,7 +6,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/../shared/env-vars.sh"
 
 echo "Ensure Nginx service is refreshed."
 # shellcheck source=scripts/dependencies/nginx/refresh.sh
-# shellcheck disable=SC1091
 source "$BAROBOYS/scripts/dependencies/nginx/refresh.sh" || exit
 
 # Install system Python and Flask via apt (safe under Debian 12 policy)

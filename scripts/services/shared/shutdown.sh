@@ -56,7 +56,6 @@ fi
 # === Wait for process exit ===
 echo "🔃 Monitoring $PROCESS_NAME status..."
 # The child shell intentionally expands PROCESS_PATTERN from its environment.
-# shellcheck disable=SC2016
 if ! PROCESS_PATTERN="$PROCESS_PATTERN" timeout 300 bash -c \
   'while pgrep -f -- "$PROCESS_PATTERN" >/dev/null 2>&1; do sleep 1; done'; then
   echo "⚠️ $PROCESS_NAME did not exit in time."

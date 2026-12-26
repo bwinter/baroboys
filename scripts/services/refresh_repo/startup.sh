@@ -8,5 +8,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/../shared/env-vars.sh"
 # and the source script targets /home/bwinter_sc81/baroboys regardless of who
 # invokes it. No more cp-to-/tmp + sudo dance: just source and run.
 # shellcheck source=scripts/services/refresh_repo/src/refresh_repo.sh
-# shellcheck disable=SC1091
 source "$BAROBOYS/scripts/services/refresh_repo/src/refresh_repo.sh"
