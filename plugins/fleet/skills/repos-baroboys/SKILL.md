@@ -45,7 +45,7 @@ Debian 12, GCE, Packer (layered images), Terraform (workspaces), Bash, systemd, 
 ## Working Style
 
 - Red-green TDD for new features and bug fixes
-- engineering:iterate — one logical change per commit, no cascading scope
+- engineering:framework § Iterate — one logical change per commit, no cascading scope
 - Fix in place; no directory restructuring as a prerequisite to small fixes
 - No `rm -rf` — explicit file deletion then `rmdir`
 - Wrap after every task cluster; memory sweep before commit
